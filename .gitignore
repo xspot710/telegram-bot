@@ -1,0 +1,13 @@
+# venv
+.venv/
+venv/
+
+# python
+__pycache__/
+*.pyc
+
+# env
+.env
+
+# local data
+data/

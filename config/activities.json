@@ -1,0 +1,42 @@
+{
+  "menu": [
+    { "id": "work", "label": "上班", "capabilities": ["segments_break"] },
+    {
+      "id": "workout",
+      "label": "運動",
+      "children": [
+        { "id": "strength", "label": "重訓", "capabilities": ["multi_select_muscles"] },
+        { "id": "cardio", "label": "有氧" }
+      ]
+    },
+    {
+      "id": "fun",
+      "label": "娛樂",
+      "children": [
+        { "id": "social", "label": "朋友社交" },
+        { "id": "pc_games", "label": "電腦遊戲" }
+      ]
+    },
+    {
+      "id": "growth",
+      "label": "自我成長",
+      "children": [
+        { "id": "piano", "label": "彈鋼琴" },
+        { "id": "drawing", "label": "畫畫" },
+        { "id": "cooking", "label": "料理" },
+        { "id": "writing", "label": "寫作" },
+        { "id": "personal_dev", "label": "個人專案開發" },
+        { "id": "job_search", "label": "找工作" }
+      ]
+    },
+    {
+      "id": "daily_record",
+      "label": "日常記錄",
+      "children": [
+        { "id": "retinol", "label": "A醇", "capabilities": ["daily_boolean"] }
+      ]
+    },
+    { "id": "history", "label": "歷史查詢", "capabilities": ["history"] }
+  ],
+  "muscle_groups": ["肩", "胸", "背", "二頭", "三頭", "腿", "腹"]
+}

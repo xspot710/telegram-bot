@@ -1,0 +1,16 @@
+app:
+  timezone: "Australia/Melbourne"
+  data_dir: "data"
+  db_filename: "app.db"
+
+idle:
+  enabled: true
+  check_interval_seconds: 300
+  idle_threshold_seconds: 2700
+  min_prompt_interval_seconds: 3600
+  sleep_hours_local:
+    start: 0
+    end: 10
+
+ui:
+  time_format: "%Y-%m-%d %H:%M"
