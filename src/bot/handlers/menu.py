@@ -9,11 +9,15 @@ from ..ui.keyboards import (
     build_menu_kb,
     get_children_by_parent_id,
     get_label_for_id,
+    get_capabilities_for_id,
     CB_MENU,
 )
 from .tracking import start_activity_from_leaf, UD_DRAFT, UD_EDIT_ACTIVITY_MODE, DraftSession
 from ..ui.keyboards import build_tracking_review_kb
 from ..services.time_service import utc_ts_to_local_str
+
+from .daily_record import start_retinol
+from .history import show_history_root
 
 
 WELCOME_TITLE = "📌 生活追蹤機器人"
@@ -83,8 +87,9 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if action == "leaf":
         leaf_id = value
         label = get_label_for_id(tree, leaf_id)
+        caps = get_capabilities_for_id(tree, leaf_id)
 
-        # ✅ If we're in edit-activity mode, update draft and go back to review UI
+        # ✅ Edit-activity mode: update draft and go back to review UI
         if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
             d: DraftSession | None = context.user_data.get(UD_DRAFT)
             if not d:
@@ -99,6 +104,15 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
             tz, fmt = _time_cfg(context)
             await query.edit_message_text(_render_review_text(d, tz, fmt), reply_markup=build_tracking_review_kb())
+            return
+
+        # ✅ Capability routing
+        if "history" in caps or leaf_id == "history":
+            await show_history_root(update, context)
+            return
+
+        if leaf_id == "retinol" or "daily_boolean" in caps:
+            await start_retinol(update, context)
             return
 
         # normal: start a new activity draft

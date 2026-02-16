@@ -8,6 +8,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 # callback_data prefixes
 CB_MENU = "menu"      # menu:open:<id> | menu:leaf:<id> | menu:back:<parent_id_or_root>
 CB_TRK = "trk"        # tracking actions
+CB_DAILY = "daily"    # daily:retinol:yes/no/confirm/discard
+CB_HIST = "hist"      # hist:today | hist:7d | hist:back_root
 
 
 def _has_children(item: Dict[str, Any]) -> bool:
@@ -15,12 +17,6 @@ def _has_children(item: Dict[str, Any]) -> bool:
 
 
 def build_menu_kb(menu_items: List[Dict[str, Any]], parent_id: str | None) -> InlineKeyboardMarkup:
-    """
-    Build menu keyboard for current level.
-    - If item has children -> menu:open:<id>
-    - If leaf -> menu:leaf:<id>
-    - Add back button if not root.
-    """
     rows: List[List[InlineKeyboardButton]] = []
     for item in menu_items:
         if _has_children(item):
@@ -37,32 +33,7 @@ def build_menu_kb(menu_items: List[Dict[str, Any]], parent_id: str | None) -> In
     return InlineKeyboardMarkup(rows)
 
 
-def build_tracking_active_kb() -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton("⏹ 結束", callback_data=f"{CB_TRK}:end")],
-        [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
-        [InlineKeyboardButton("🗑 取消（不存檔）", callback_data=f"{CB_TRK}:discard")],
-    ]
-    return InlineKeyboardMarkup(rows)
-
-
-def build_tracking_review_kb() -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
-        [InlineKeyboardButton("🕘 編輯結束時間", callback_data=f"{CB_TRK}:edit_end")],
-        [InlineKeyboardButton("🧭 編輯活動項目", callback_data=f"{CB_TRK}:edit_activity")],
-        [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_TRK}:edit_note")],
-        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_TRK}:confirm")],
-        [InlineKeyboardButton("🗑 丟棄（不存檔）", callback_data=f"{CB_TRK}:discard")],
-    ]
-    return InlineKeyboardMarkup(rows)
-
-
 def find_item_and_parent_path(tree: List[Dict[str, Any]], item_id: str) -> Tuple[Optional[Dict[str, Any]], List[str]]:
-    """
-    Return (item, path_ids) where path_ids is the chain of ids to reach the item (excluding root).
-    Example: workout -> strength => path ["workout", "strength"]
-    """
     def dfs(nodes: List[Dict[str, Any]], path: List[str]) -> Tuple[Optional[Dict[str, Any]], List[str]]:
         for n in nodes:
             nid = n.get("id")
@@ -74,30 +45,18 @@ def find_item_and_parent_path(tree: List[Dict[str, Any]], item_id: str) -> Tuple
                 if found:
                     return found, found_path
         return None, []
-
     return dfs(tree, [])
 
 
 def get_children_by_parent_id(tree: List[Dict[str, Any]], parent_id: str | None) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    """
-    parent_id:
-      - None means root menu
-      - otherwise find that node and return its children
-    Return (children, back_target_parent_id)
-      - back_target_parent_id is the parent of current parent, or None if root.
-      - for root current level, back_target_parent_id is None.
-    """
     if parent_id is None:
         return tree, None
 
-    # find node and its path
     node, path = find_item_and_parent_path(tree, parent_id)
     if not node:
-        # fallback to root
         return tree, None
 
     children = node.get("children") or []
-    # back target: previous element in path (parent of this node), or None => root
     if len(path) >= 2:
         back_target = path[-2]
     else:
@@ -108,3 +67,120 @@ def get_children_by_parent_id(tree: List[Dict[str, Any]], parent_id: str | None)
 def get_label_for_id(tree: List[Dict[str, Any]], item_id: str) -> str:
     item, _ = find_item_and_parent_path(tree, item_id)
     return item.get("label") if item else item_id
+
+
+def get_capabilities_for_id(tree: List[Dict[str, Any]], item_id: str) -> List[str]:
+    item, _ = find_item_and_parent_path(tree, item_id)
+    return list(item.get("capabilities") or []) if item else []
+
+
+# -------- Tracking UI --------
+
+def build_tracking_active_kb(is_work: bool) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+
+    if is_work:
+        rows.append([
+            InlineKeyboardButton("☕ 休息開始", callback_data=f"{CB_TRK}:break_start"),
+            InlineKeyboardButton("✅ 休息結束", callback_data=f"{CB_TRK}:break_end"),
+        ])
+
+    rows.extend([
+        [InlineKeyboardButton("⏹ 結束", callback_data=f"{CB_TRK}:end")],
+        [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
+        [InlineKeyboardButton("🗑 取消（不存檔）", callback_data=f"{CB_TRK}:discard")],
+    ])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_tracking_review_kb(is_work: bool, is_strength: bool) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = [
+        [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
+        [InlineKeyboardButton("🕘 編輯結束時間", callback_data=f"{CB_TRK}:edit_end")],
+        [InlineKeyboardButton("🧭 編輯活動項目", callback_data=f"{CB_TRK}:edit_activity")],
+        [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_TRK}:edit_note")],
+    ]
+
+    if is_work:
+        rows.append([InlineKeyboardButton("☕ 管理休息段", callback_data=f"{CB_TRK}:breaks_manage")])
+
+    if is_strength:
+        rows.append([InlineKeyboardButton("💪 編輯肌群選擇", callback_data=f"{CB_TRK}:edit_muscles")])
+
+    rows.extend([
+        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_TRK}:confirm")],
+        [InlineKeyboardButton("🗑 丟棄（不存檔）", callback_data=f"{CB_TRK}:discard")],
+    ])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_strength_muscle_kb(muscles: List[str], selected: set[str]) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for m in muscles:
+        mark = "✅ " if m in selected else "⬜ "
+        rows.append([InlineKeyboardButton(f"{mark}{m}", callback_data=f"{CB_TRK}:muscle:{m}")])
+
+    rows.append([InlineKeyboardButton("完成選擇 ➜ 回到確認", callback_data=f"{CB_TRK}:muscle_done")])
+    rows.append([InlineKeyboardButton("🗑 丟棄（不存檔）", callback_data=f"{CB_TRK}:discard")])
+    return InlineKeyboardMarkup(rows)
+
+
+# -------- Work break management UI --------
+
+def build_breaks_manage_kb(break_count: int) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+
+    # Each break as a button -> select
+    for i in range(break_count):
+        rows.append([InlineKeyboardButton(f"編輯第 {i+1} 段休息", callback_data=f"{CB_TRK}:br_sel:{i}")])
+
+    rows.append([InlineKeyboardButton("➕ 新增休息段", callback_data=f"{CB_TRK}:br_add")])
+    rows.append([InlineKeyboardButton("⬅️ 回到確認", callback_data=f"{CB_TRK}:br_back_review")])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_break_editor_kb(index: int) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🕒 改休息開始", callback_data=f"{CB_TRK}:br_edit_start:{index}")],
+        [InlineKeyboardButton("🕘 改休息結束", callback_data=f"{CB_TRK}:br_edit_end:{index}")],
+        [InlineKeyboardButton("🗑 刪除此休息段", callback_data=f"{CB_TRK}:br_del:{index}")],
+        [InlineKeyboardButton("⬅️ 回到休息段列表", callback_data=f"{CB_TRK}:br_back_list")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+# -------- Daily record UI --------
+
+def build_daily_retinol_kb(choice: Optional[str]) -> InlineKeyboardMarkup:
+    yes_mark = "✅ 有用" if choice == "yes" else "有用"
+    no_mark = "✅ 沒用" if choice == "no" else "沒用"
+
+    rows = [
+        [
+            InlineKeyboardButton(yes_mark, callback_data=f"{CB_DAILY}:retinol:yes"),
+            InlineKeyboardButton(no_mark, callback_data=f"{CB_DAILY}:retinol:no"),
+        ],
+        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_DAILY}:retinol:confirm")],
+        [InlineKeyboardButton("🗑 丟棄", callback_data=f"{CB_DAILY}:retinol:discard")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+# -------- History UI --------
+
+def build_history_root_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("📅 今天 Summary", callback_data=f"{CB_HIST}:today")],
+        [InlineKeyboardButton("🗓 近 7 天 Summary", callback_data=f"{CB_HIST}:7d")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_history_result_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("⬅️ 返回查詢選單", callback_data=f"{CB_HIST}:back_root")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
