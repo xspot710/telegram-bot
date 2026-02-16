@@ -1,59 +1,126 @@
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from ..ui.keyboards import build_main_menu_kb, CB_MENU
-from ..ui.messages import UIStrings
+from ..ui.keyboards import (
+    build_menu_kb,
+    get_children_by_parent_id,
+    get_label_for_id,
+    CB_MENU,
+)
+from .tracking import start_activity_from_leaf, UD_DRAFT, UD_EDIT_ACTIVITY_MODE, DraftSession
+from ..ui.keyboards import build_tracking_review_kb
+from ..services.time_service import utc_ts_to_local_str
 
 
-async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _send_main_menu(update, context)
+WELCOME_TITLE = "📌 生活追蹤機器人"
+WELCOME_HINT = "請選擇你現在要開始記錄的項目："
 
 
-async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _send_main_menu(update, context)
+def _time_cfg(context: ContextTypes.DEFAULT_TYPE) -> tuple[str, str]:
+    settings = context.bot_data["settings"]
+    tz = settings["app"]["timezone"]
+    fmt = settings["ui"]["time_format"]
+    return tz, fmt
 
 
-async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handles main menu taps (first layer only)."""
-    query = update.callback_query
-    if not query:
-        return
-
-    await query.answer()
-
-    data = query.data or ""
-    # Expected: "menu:<id>"
-    if not data.startswith(f"{CB_MENU}:"):
-        return
-
-    item_id = data.split(":", 1)[1]
-    activities: Dict[str, Any] = context.bot_data["activities"]
-    menu_items = activities["menu"]
-
-    # find label
-    label = next((x["label"] for x in menu_items if x["id"] == item_id), item_id)
-
-    # For now: just confirm selection (tracking flow comes next step)
-    await query.edit_message_text(
-        text=f"你選擇了：{label}\n\n（下一步會接上『開始記錄時間』流程）"
+def _render_review_text(d: DraftSession, tz: str, fmt: str) -> str:
+    start_local = utc_ts_to_local_str(d.start_ts, tz, fmt)
+    end_local = utc_ts_to_local_str(d.end_ts or d.start_ts, tz, fmt) if d.end_ts else "（未設定）"
+    note = d.note or "（無）"
+    return (
+        f"🧾 活動確認\n"
+        f"活動：{d.activity_label}\n"
+        f"開始：{start_local}\n"
+        f"結束：{end_local}\n"
+        f"備註：{note}\n\n"
+        f"請確認內容，按 ✅確認存檔 才會寫入資料庫。"
     )
 
 
-async def _send_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    activities: Dict[str, Any] = context.bot_data["activities"]
-    menu_items = activities["menu"]
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["menu_parent_id"] = None
+    await _send_menu(update, context, parent_id=None)
 
-    kb = build_main_menu_kb(menu_items)
-    strings = UIStrings()
+
+async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data["menu_parent_id"] = None
+    await _send_menu(update, context, parent_id=None)
+
+
+async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+
+    data = query.data or ""
+    parts = data.split(":")
+    if len(parts) < 3 or parts[0] != CB_MENU:
+        return
+
+    action = parts[1]
+    value = parts[2]
+
+    activities: Dict[str, Any] = context.bot_data["activities"]
+    tree = activities["menu"]
+
+    if action == "open":
+        parent_id = value
+        context.user_data["menu_parent_id"] = parent_id
+        await _send_menu(update, context, parent_id=parent_id)
+        return
+
+    if action == "back":
+        parent_id = None if value == "root" else value
+        context.user_data["menu_parent_id"] = parent_id
+        await _send_menu(update, context, parent_id=parent_id)
+        return
+
+    if action == "leaf":
+        leaf_id = value
+        label = get_label_for_id(tree, leaf_id)
+
+        # ✅ If we're in edit-activity mode, update draft and go back to review UI
+        if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
+            d: DraftSession | None = context.user_data.get(UD_DRAFT)
+            if not d:
+                context.user_data.pop(UD_EDIT_ACTIVITY_MODE, None)
+                await query.edit_message_text("目前沒有可編輯的活動。請用 /menu 重新開始。")
+                return
+
+            d.activity_type_id = leaf_id
+            d.activity_label = label
+            context.user_data[UD_DRAFT] = d
+            context.user_data.pop(UD_EDIT_ACTIVITY_MODE, None)
+
+            tz, fmt = _time_cfg(context)
+            await query.edit_message_text(_render_review_text(d, tz, fmt), reply_markup=build_tracking_review_kb())
+            return
+
+        # normal: start a new activity draft
+        await start_activity_from_leaf(update, context, activity_type_id=leaf_id, activity_label=label)
+        return
+
+
+async def _send_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, parent_id: Optional[str]) -> None:
+    activities: Dict[str, Any] = context.bot_data["activities"]
+    tree = activities["menu"]
+
+    children, back_target = get_children_by_parent_id(tree, parent_id)
+    kb_parent = None if parent_id is None else ("root" if back_target is None else back_target)
+    kb = build_menu_kb(children, parent_id=kb_parent)
+
+    # If edit mode, show different title
+    if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
+        text = "🧭 請選擇要改成哪一個活動項目："
+    else:
+        text = f"{WELCOME_TITLE}\n\n{WELCOME_HINT}"
 
     if update.message:
-        await update.message.reply_text(f"{strings.welcome_title}\n\n{strings.welcome_hint}", reply_markup=kb)
+        await update.message.reply_text(text, reply_markup=kb)
     elif update.callback_query:
-        await update.callback_query.edit_message_text(
-            f"{strings.welcome_title}\n\n{strings.welcome_hint}",
-            reply_markup=kb
-        )
+        await update.callback_query.edit_message_text(text, reply_markup=kb)
