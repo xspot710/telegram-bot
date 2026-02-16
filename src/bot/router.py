@@ -4,28 +4,41 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 
 from .handlers.menu import cmd_start, cmd_menu, on_menu_callback
 from .handlers.fallback import on_unknown
-from .handlers.tracking import build_conversation_handler
+from .handlers.tracking import build_conversation_handler as build_tracking_conversation
 from .handlers.error import on_error
 from .handlers.daily_record import on_daily_callback
 from .handlers.history import on_history_callback
+from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input
+from .handlers.quote import on_quote_callback  # ✅ new
+
+
+def _wage_text_router(update, context):
+    state = context.user_data.get("_wage_state")
+    if state == 0:  # W_PICK_DATE
+        return on_pick_date_input(update, context)
+    if state == 1:  # W_IMPORT_INPUT
+        return on_import_input(update, context)
+    return None
 
 
 def register_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("menu", cmd_menu))
 
-    # tracking conversation
-    app.add_handler(build_conversation_handler())
+    app.add_handler(build_tracking_conversation())
 
-    # daily / history callbacks (must be before generic menu if patterns overlap; they don't, but keep tidy)
+    # callbacks
+    app.add_handler(CallbackQueryHandler(on_quote_callback, pattern=r"^quote:"))  # ✅ new
+    app.add_handler(CallbackQueryHandler(on_wage_callback, pattern=r"^wage:"))
     app.add_handler(CallbackQueryHandler(on_daily_callback, pattern=r"^daily:"))
     app.add_handler(CallbackQueryHandler(on_history_callback, pattern=r"^hist:"))
+
+    # wage text input router (must be before fallback)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, _wage_text_router), group=0)
 
     # menu callbacks
     app.add_handler(CallbackQueryHandler(on_menu_callback, pattern=r"^menu:(open|leaf|back):"))
 
-    # fallback
     app.add_handler(MessageHandler(filters.ALL, on_unknown))
 
-    # global error handler
     app.add_error_handler(on_error)

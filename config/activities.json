@@ -36,6 +36,7 @@
         { "id": "retinol", "label": "A醇", "capabilities": ["daily_boolean"] }
       ]
     },
+    { "id": "wage", "label": "薪資計算", "capabilities": ["wage_calc"] },
     { "id": "history", "label": "歷史查詢", "capabilities": ["history"] }
   ],
   "muscle_groups": ["肩", "胸", "背", "二頭", "三頭", "腿", "腹"]

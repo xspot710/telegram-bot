@@ -5,11 +5,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 
-# callback_data prefixes
-CB_MENU = "menu"      # menu:open:<id> | menu:leaf:<id> | menu:back:<parent_id_or_root>
-CB_TRK = "trk"        # tracking actions
-CB_DAILY = "daily"    # daily:retinol:yes/no/confirm/discard
-CB_HIST = "hist"      # hist:today | hist:7d | hist:back_root
+CB_MENU = "menu"
+CB_TRK = "trk"
+CB_DAILY = "daily"
+CB_HIST = "hist"
+CB_WAGE = "wage"
+CB_QUOTE = "quote"  # ✅ new
 
 
 def _has_children(item: Dict[str, Any]) -> bool:
@@ -57,10 +58,7 @@ def get_children_by_parent_id(tree: List[Dict[str, Any]], parent_id: str | None)
         return tree, None
 
     children = node.get("children") or []
-    if len(path) >= 2:
-        back_target = path[-2]
-    else:
-        back_target = None
+    back_target = path[-2] if len(path) >= 2 else None
     return children, back_target
 
 
@@ -74,17 +72,23 @@ def get_capabilities_for_id(tree: List[Dict[str, Any]], item_id: str) -> List[st
     return list(item.get("capabilities") or []) if item else []
 
 
+# -------- Quote UI --------
+
+def build_quote_ack_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton("了解！", callback_data=f"{CB_QUOTE}:ack")]]
+    )
+
+
 # -------- Tracking UI --------
 
 def build_tracking_active_kb(is_work: bool) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
-
     if is_work:
         rows.append([
             InlineKeyboardButton("☕ 休息開始", callback_data=f"{CB_TRK}:break_start"),
             InlineKeyboardButton("✅ 休息結束", callback_data=f"{CB_TRK}:break_end"),
         ])
-
     rows.extend([
         [InlineKeyboardButton("⏹ 結束", callback_data=f"{CB_TRK}:end")],
         [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
@@ -100,10 +104,8 @@ def build_tracking_review_kb(is_work: bool, is_strength: bool) -> InlineKeyboard
         [InlineKeyboardButton("🧭 編輯活動項目", callback_data=f"{CB_TRK}:edit_activity")],
         [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_TRK}:edit_note")],
     ]
-
     if is_work:
         rows.append([InlineKeyboardButton("☕ 管理休息段", callback_data=f"{CB_TRK}:breaks_manage")])
-
     if is_strength:
         rows.append([InlineKeyboardButton("💪 編輯肌群選擇", callback_data=f"{CB_TRK}:edit_muscles")])
 
@@ -125,15 +127,10 @@ def build_strength_muscle_kb(muscles: List[str], selected: set[str]) -> InlineKe
     return InlineKeyboardMarkup(rows)
 
 
-# -------- Work break management UI --------
-
 def build_breaks_manage_kb(break_count: int) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
-
-    # Each break as a button -> select
     for i in range(break_count):
         rows.append([InlineKeyboardButton(f"編輯第 {i+1} 段休息", callback_data=f"{CB_TRK}:br_sel:{i}")])
-
     rows.append([InlineKeyboardButton("➕ 新增休息段", callback_data=f"{CB_TRK}:br_add")])
     rows.append([InlineKeyboardButton("⬅️ 回到確認", callback_data=f"{CB_TRK}:br_back_review")])
     return InlineKeyboardMarkup(rows)
@@ -181,6 +178,34 @@ def build_history_root_kb() -> InlineKeyboardMarkup:
 def build_history_result_kb() -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("⬅️ 返回查詢選單", callback_data=f"{CB_HIST}:back_root")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+# -------- Wage UI --------
+
+def build_wage_root_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("1️⃣ 最近的完整一週", callback_data=f"{CB_WAGE}:recent_week")],
+        [InlineKeyboardButton("2️⃣ 使用者自選週期", callback_data=f"{CB_WAGE}:pick_week")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_wage_result_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🧾 輸入『已匯入』時數", callback_data=f"{CB_WAGE}:import")],
+        [InlineKeyboardButton("⬅️ 返回薪資選單", callback_data=f"{CB_WAGE}:back_root")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_wage_import_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("⬅️ 返回結果頁", callback_data=f"{CB_WAGE}:back_result")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
     return InlineKeyboardMarkup(rows)

@@ -40,7 +40,6 @@ async def _run_bot(app: Application) -> None:
     await app.updater.start_polling(allowed_updates=["message", "callback_query"])
 
     print("✅ Bot is running... Press Ctrl+C to stop.")
-    # keep running until interrupted
     try:
         await asyncio.Event().wait()
     finally:
@@ -72,13 +71,13 @@ def main() -> None:
     app = Application.builder().token(token).build()
 
     # Put configs into bot_data (global shared)
+    app.bot_data["root"] = root
     app.bot_data["settings"] = settings
     app.bot_data["activities"] = activities
     app.bot_data["db_path"] = db_path
 
     register_handlers(app)
 
-    # IMPORTANT: create and run event loop explicitly
     asyncio.run(_run_bot(app))
 
 

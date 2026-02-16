@@ -18,6 +18,7 @@ from ..services.time_service import utc_ts_to_local_str
 
 from .daily_record import start_retinol
 from .history import show_history_root
+from .wage import show_wage_root  # ✅ new
 
 
 WELCOME_TITLE = "📌 生活追蹤機器人"
@@ -89,7 +90,7 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         label = get_label_for_id(tree, leaf_id)
         caps = get_capabilities_for_id(tree, leaf_id)
 
-        # ✅ Edit-activity mode: update draft and go back to review UI
+        # ✅ Edit-activity mode
         if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
             d: DraftSession | None = context.user_data.get(UD_DRAFT)
             if not d:
@@ -103,12 +104,16 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             context.user_data.pop(UD_EDIT_ACTIVITY_MODE, None)
 
             tz, fmt = _time_cfg(context)
-            await query.edit_message_text(_render_review_text(d, tz, fmt), reply_markup=build_tracking_review_kb())
+            await query.edit_message_text(_render_review_text(d, tz, fmt), reply_markup=build_tracking_review_kb(is_work=False, is_strength=False))
             return
 
-        # ✅ Capability routing
+        # ✅ routing
         if "history" in caps or leaf_id == "history":
             await show_history_root(update, context)
+            return
+
+        if "wage_calc" in caps or leaf_id == "wage":
+            await show_wage_root(update, context)
             return
 
         if leaf_id == "retinol" or "daily_boolean" in caps:
@@ -128,11 +133,7 @@ async def _send_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, parent_
     kb_parent = None if parent_id is None else ("root" if back_target is None else back_target)
     kb = build_menu_kb(children, parent_id=kb_parent)
 
-    # If edit mode, show different title
-    if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
-        text = "🧭 請選擇要改成哪一個活動項目："
-    else:
-        text = f"{WELCOME_TITLE}\n\n{WELCOME_HINT}"
+    text = "🧭 請選擇要改成哪一個活動項目：" if context.user_data.get(UD_EDIT_ACTIVITY_MODE) else f"{WELCOME_TITLE}\n\n{WELCOME_HINT}"
 
     if update.message:
         await update.message.reply_text(text, reply_markup=kb)
