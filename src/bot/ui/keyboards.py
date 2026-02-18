@@ -10,7 +10,7 @@ CB_TRK = "trk"
 CB_DAILY = "daily"
 CB_HIST = "hist"
 CB_WAGE = "wage"
-CB_QUOTE = "quote"  # ✅ new
+CB_QUOTE = "quote"
 
 
 def _has_children(item: Dict[str, Any]) -> bool:
@@ -75,20 +75,29 @@ def get_capabilities_for_id(tree: List[Dict[str, Any]], item_id: str) -> List[st
 # -------- Quote UI --------
 
 def build_quote_ack_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton("了解！", callback_data=f"{CB_QUOTE}:ack")]]
-    )
+    return InlineKeyboardMarkup([[InlineKeyboardButton("了解！", callback_data=f"{CB_QUOTE}:ack")]])
 
 
 # -------- Tracking UI --------
 
-def build_tracking_active_kb(is_work: bool) -> InlineKeyboardMarkup:
+def build_tracking_active_kb(
+    is_work: bool,
+    can_open_other: bool = False,
+    show_back_to_work: bool = False,
+) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+
+    if show_back_to_work:
+        rows.append([InlineKeyboardButton("⬅️ 回到上班", callback_data=f"{CB_TRK}:back_to_work")])
+
     if is_work:
         rows.append([
             InlineKeyboardButton("☕ 休息開始", callback_data=f"{CB_TRK}:break_start"),
             InlineKeyboardButton("✅ 休息結束", callback_data=f"{CB_TRK}:break_end"),
         ])
+        if can_open_other:
+            rows.append([InlineKeyboardButton("🧩 開啟其它活動", callback_data=f"{CB_TRK}:open_other")])
+
     rows.extend([
         [InlineKeyboardButton("⏹ 結束", callback_data=f"{CB_TRK}:end")],
         [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
@@ -97,13 +106,21 @@ def build_tracking_active_kb(is_work: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def build_tracking_review_kb(is_work: bool, is_strength: bool) -> InlineKeyboardMarkup:
-    rows: List[List[InlineKeyboardButton]] = [
+def build_tracking_review_kb(
+    is_work: bool,
+    is_strength: bool,
+    show_back_to_work: bool = False,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    if show_back_to_work:
+        rows.append([InlineKeyboardButton("⬅️ 回到上班", callback_data=f"{CB_TRK}:back_to_work")])
+
+    rows.extend([
         [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_TRK}:edit_start")],
         [InlineKeyboardButton("🕘 編輯結束時間", callback_data=f"{CB_TRK}:edit_end")],
         [InlineKeyboardButton("🧭 編輯活動項目", callback_data=f"{CB_TRK}:edit_activity")],
         [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_TRK}:edit_note")],
-    ]
+    ])
     if is_work:
         rows.append([InlineKeyboardButton("☕ 管理休息段", callback_data=f"{CB_TRK}:breaks_manage")])
     if is_strength:

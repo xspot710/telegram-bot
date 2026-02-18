@@ -6,10 +6,11 @@ from .handlers.menu import cmd_start, cmd_menu, on_menu_callback
 from .handlers.fallback import on_unknown
 from .handlers.tracking import build_conversation_handler as build_tracking_conversation
 from .handlers.error import on_error
+
 from .handlers.daily_record import on_daily_callback
-from .handlers.history import on_history_callback
-from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input
-from .handlers.quote import on_quote_callback  # ✅ new
+from .handlers.history import on_history_callback, cmd_history  # ✅ add cmd
+from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input, cmd_wage  # ✅ add cmd
+from .handlers.quote import on_quote_callback
 
 
 def _wage_text_router(update, context):
@@ -25,10 +26,14 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("menu", cmd_menu))
 
+    # ✅ always-available utilities
+    app.add_handler(CommandHandler("history", cmd_history))
+    app.add_handler(CommandHandler("wage", cmd_wage))
+
     app.add_handler(build_tracking_conversation())
 
     # callbacks
-    app.add_handler(CallbackQueryHandler(on_quote_callback, pattern=r"^quote:"))  # ✅ new
+    app.add_handler(CallbackQueryHandler(on_quote_callback, pattern=r"^quote:"))
     app.add_handler(CallbackQueryHandler(on_wage_callback, pattern=r"^wage:"))
     app.add_handler(CallbackQueryHandler(on_daily_callback, pattern=r"^daily:"))
     app.add_handler(CallbackQueryHandler(on_history_callback, pattern=r"^hist:"))

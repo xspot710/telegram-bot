@@ -34,8 +34,12 @@ def _load_quotes(root: Path) -> dict:
     p = _quotes_path(root)
     if not p.exists():
         return {"quotes": {}}
-    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    if "quotes" not in data:
+
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return {"quotes": {}}
+
+    if "quotes" not in data or not isinstance(data.get("quotes"), dict):
         data["quotes"] = {}
     return data
 

@@ -28,6 +28,9 @@ W_PICK_DATE, W_IMPORT_INPUT = range(2)
 UD_WAGE_WEEK = "wage_week"
 UD_WAGE_LAST_RESULT = "wage_last_result"
 
+# router uses this key to decide whether to route text to wage
+UD_WAGE_STATE = "_wage_state"
+
 
 _DATE1 = re.compile(r"^\s*(\d{4})-(\d{2})-(\d{2})\s*$")
 _DATE2 = re.compile(r"^\s*(\d{4})/(\d{2})/(\d{2})\s*$")
@@ -67,11 +70,23 @@ def _parse_date_to_yyyy_mm_dd(text: str) -> str:
     return f"{y:04d}-{mo:02d}-{d:02d}"
 
 
+async def cmd_wage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """
+    ✅ Always available.
+    Open wage menu in a NEW message, so it never overwrites tracking UI.
+    """
+    context.user_data.pop(UD_WAGE_STATE, None)
+
+    if update.message:
+        await update.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+    elif update.callback_query and update.callback_query.message:
+        await update.callback_query.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+
+
+# (Optional) conversation skeleton if you ever want to register it later; not required now.
 def build_wage_conversation() -> ConversationHandler:
     return ConversationHandler(
-        entry_points=[
-            MessageHandler(filters.Regex(r"^$^"), _noop_entry),  # never used
-        ],
+        entry_points=[MessageHandler(filters.Regex(r"^$^"), _noop_entry)],  # never used
         states={
             W_PICK_DATE: [MessageHandler(filters.TEXT & ~filters.COMMAND, on_pick_date_input)],
             W_IMPORT_INPUT: [MessageHandler(filters.TEXT & ~filters.COMMAND, on_import_input)],
@@ -86,10 +101,14 @@ async def _noop_entry(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
 
 async def show_wage_root(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """
+    Used when Wage is opened from /menu (edits the menu message).
+    """
     q = update.callback_query
     if not q:
         return
     await q.answer()
+    context.user_data.pop(UD_WAGE_STATE, None)
     await q.edit_message_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
 
 
@@ -109,10 +128,12 @@ async def on_wage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     user_id = q.from_user.id
 
     if action == "back_root":
+        context.user_data.pop(UD_WAGE_STATE, None)
         await q.edit_message_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
         return
 
     if action == "recent_week":
+        context.user_data.pop(UD_WAGE_STATE, None)
         week = most_recent_complete_week(tz)
         bd = compute_week_wage(db_path, user_id, week, tz)
         context.user_data[UD_WAGE_WEEK] = week
@@ -121,6 +142,8 @@ async def on_wage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
 
     if action == "pick_week":
+        # ✅ IMPORTANT: set state so router knows the next TEXT message is for wage date input
+        context.user_data[UD_WAGE_STATE] = W_PICK_DATE
         await q.edit_message_text(
             "📅 請輸入任一日期（我會自動找出包含該日的完整一週：週一～週日）\n\n"
             "格式：YYYY-MM-DD 或 YYYY/MM/DD\n"
@@ -132,9 +155,11 @@ async def on_wage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         week = context.user_data.get(UD_WAGE_WEEK)
         bd = context.user_data.get(UD_WAGE_LAST_RESULT)
         if not week or not bd:
+            context.user_data.pop(UD_WAGE_STATE, None)
             await q.edit_message_text("請先完成一次週薪資計算。", reply_markup=build_wage_root_kb())
             return
 
+        context.user_data[UD_WAGE_STATE] = W_IMPORT_INPUT
         await q.edit_message_text(
             "🧾 輸入『已匯入』時數\n\n"
             "請貼上 4 行（單位：小時）：\n"
@@ -153,10 +178,10 @@ async def on_wage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             "3) 剩餘（可視為現金/未匯入）gross 金額",
             reply_markup=build_wage_import_kb(),
         )
-        context.user_data["_wage_state"] = W_IMPORT_INPUT
         return
 
     if action == "back_result":
+        context.user_data.pop(UD_WAGE_STATE, None)
         week = context.user_data.get(UD_WAGE_WEEK)
         bd = context.user_data.get(UD_WAGE_LAST_RESULT)
         if not week or not bd:
@@ -167,6 +192,9 @@ async def on_wage_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def on_pick_date_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """
+    Called by router when UD_WAGE_STATE == W_PICK_DATE
+    """
     if not update.message:
         return ConversationHandler.END
 
@@ -180,6 +208,9 @@ async def on_pick_date_input(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("❌ 日期格式不正確，請用 YYYY-MM-DD 或 YYYY/MM/DD，例如：2026-02-16")
         return W_PICK_DATE
 
+    # ✅ clear state after successful parse
+    context.user_data.pop(UD_WAGE_STATE, None)
+
     week = week_range_containing_date(day, tz)
     bd = compute_week_wage(db_path, user_id, week, tz)
     context.user_data[UD_WAGE_WEEK] = week
@@ -190,12 +221,16 @@ async def on_pick_date_input(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def on_import_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """
+    Called by router when UD_WAGE_STATE == W_IMPORT_INPUT
+    """
     if not update.message:
         return ConversationHandler.END
 
     week = context.user_data.get(UD_WAGE_WEEK)
     bd = context.user_data.get(UD_WAGE_LAST_RESULT)
     if not week or not bd:
+        context.user_data.pop(UD_WAGE_STATE, None)
         await update.message.reply_text("請先完成一次週薪資計算。", reply_markup=build_wage_root_kb())
         return ConversationHandler.END
 
@@ -221,6 +256,9 @@ async def on_import_input(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     except Exception:
         await update.message.reply_text("❌ 解析失敗。請用：平日=.. 平日夜間=.. 週六=.. 週日=..（每行一個）")
         return W_IMPORT_INPUT
+
+    # ✅ clear state after successful parse
+    context.user_data.pop(UD_WAGE_STATE, None)
 
     im = calc_imported_money(imported)
 

@@ -14,7 +14,9 @@
       "label": "娛樂",
       "children": [
         { "id": "social", "label": "朋友社交" },
-        { "id": "pc_games", "label": "電腦遊戲" }
+        { "id": "pc_games", "label": "電腦遊戲" },
+        { "id": "other", "label": "其它" }
+
       ]
     },
     {

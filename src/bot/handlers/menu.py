@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from ..ui.keyboards import (
@@ -11,14 +11,22 @@ from ..ui.keyboards import (
     get_label_for_id,
     get_capabilities_for_id,
     CB_MENU,
+    CB_TRK,
 )
-from .tracking import start_activity_from_leaf, UD_DRAFT, UD_EDIT_ACTIVITY_MODE, DraftSession
+from .tracking import (
+    start_activity_from_leaf,
+    start_child_activity_from_leaf,
+    UD_DRAFT,
+    UD_EDIT_ACTIVITY_MODE,
+    UD_SUB_ACTIVITY_MODE,
+    DraftSession,
+)
 from ..ui.keyboards import build_tracking_review_kb
 from ..services.time_service import utc_ts_to_local_str
 
 from .daily_record import start_retinol
 from .history import show_history_root
-from .wage import show_wage_root  # ✅ new
+from .wage import show_wage_root
 
 
 WELCOME_TITLE = "📌 生活追蹤機器人"
@@ -90,7 +98,13 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         label = get_label_for_id(tree, leaf_id)
         caps = get_capabilities_for_id(tree, leaf_id)
 
-        # ✅ Edit-activity mode
+        # ✅ 子活動模式：從上班休息中進來
+        if context.user_data.get(UD_SUB_ACTIVITY_MODE):
+            context.user_data.pop(UD_SUB_ACTIVITY_MODE, None)
+            await start_child_activity_from_leaf(update, context, activity_type_id=leaf_id, activity_label=label)
+            return
+
+        # ✅ 確認畫面編輯活動項目
         if context.user_data.get(UD_EDIT_ACTIVITY_MODE):
             d: DraftSession | None = context.user_data.get(UD_DRAFT)
             if not d:
@@ -104,7 +118,10 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             context.user_data.pop(UD_EDIT_ACTIVITY_MODE, None)
 
             tz, fmt = _time_cfg(context)
-            await query.edit_message_text(_render_review_text(d, tz, fmt), reply_markup=build_tracking_review_kb(is_work=False, is_strength=False))
+            await query.edit_message_text(
+                _render_review_text(d, tz, fmt),
+                reply_markup=build_tracking_review_kb(is_work=False, is_strength=False),
+            )
             return
 
         # ✅ routing
@@ -120,9 +137,14 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await start_retinol(update, context)
             return
 
-        # normal: start a new activity draft
         await start_activity_from_leaf(update, context, activity_type_id=leaf_id, activity_label=label)
         return
+
+
+def _append_back_to_work_button(kb: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
+    rows = list(kb.inline_keyboard)
+    rows.append([InlineKeyboardButton("⬅️ 回到上班畫面", callback_data=f"{CB_TRK}:back_to_work")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def _send_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, parent_id: Optional[str]) -> None:
@@ -133,7 +155,13 @@ async def _send_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, parent_
     kb_parent = None if parent_id is None else ("root" if back_target is None else back_target)
     kb = build_menu_kb(children, parent_id=kb_parent)
 
-    text = "🧭 請選擇要改成哪一個活動項目：" if context.user_data.get(UD_EDIT_ACTIVITY_MODE) else f"{WELCOME_TITLE}\n\n{WELCOME_HINT}"
+    if context.user_data.get(UD_SUB_ACTIVITY_MODE):
+        text = "🧩 休息中：請選擇要開始的其它活動："
+        kb = _append_back_to_work_button(kb)
+    elif context.user_data.get(UD_EDIT_ACTIVITY_MODE):
+        text = "🧭 請選擇要改成哪一個活動項目："
+    else:
+        text = f"{WELCOME_TITLE}\n\n{WELCOME_HINT}"
 
     if update.message:
         await update.message.reply_text(text, reply_markup=kb)
