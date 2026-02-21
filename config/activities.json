@@ -27,6 +27,7 @@
         { "id": "drawing", "label": "畫畫" },
         { "id": "cooking", "label": "料理" },
         { "id": "writing", "label": "寫作" },
+        { "id": "video_edit", "label": "影片編輯" },
         { "id": "personal_dev", "label": "個人專案開發" },
         { "id": "job_search", "label": "找工作" }
       ]

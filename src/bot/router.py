@@ -8,17 +8,24 @@ from .handlers.tracking import build_conversation_handler as build_tracking_conv
 from .handlers.error import on_error
 
 from .handlers.daily_record import on_daily_callback
-from .handlers.history import on_history_callback, cmd_history  # ✅ add cmd
-from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input, cmd_wage  # ✅ add cmd
+from .handlers.history import on_history_callback, cmd_history, on_history_text_input
+from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input, cmd_wage
 from .handlers.quote import on_quote_callback
 
 
-def _wage_text_router(update, context):
-    state = context.user_data.get("_wage_state")
-    if state == 0:  # W_PICK_DATE
+def _utility_text_router(update, context):
+    # wage text flow
+    wage_state = context.user_data.get("_wage_state")
+    if wage_state == 0:  # W_PICK_DATE
         return on_pick_date_input(update, context)
-    if state == 1:  # W_IMPORT_INPUT
+    if wage_state == 1:  # W_IMPORT_INPUT
         return on_import_input(update, context)
+
+    # history custom range flow
+    hist_state = context.user_data.get("_hist_state")
+    if hist_state == "await_custom_range":
+        return on_history_text_input(update, context)
+
     return None
 
 
@@ -26,7 +33,7 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("menu", cmd_menu))
 
-    # ✅ always-available utilities
+    # always-available utilities
     app.add_handler(CommandHandler("history", cmd_history))
     app.add_handler(CommandHandler("wage", cmd_wage))
 
@@ -38,8 +45,8 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CallbackQueryHandler(on_daily_callback, pattern=r"^daily:"))
     app.add_handler(CallbackQueryHandler(on_history_callback, pattern=r"^hist:"))
 
-    # wage text input router (must be before fallback)
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, _wage_text_router), group=0)
+    # utility text input router (must be before fallback)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, _utility_text_router), group=0)
 
     # menu callbacks
     app.add_handler(CallbackQueryHandler(on_menu_callback, pattern=r"^menu:(open|leaf|back):"))

@@ -147,7 +147,7 @@ def build_strength_muscle_kb(muscles: List[str], selected: set[str]) -> InlineKe
 def build_breaks_manage_kb(break_count: int) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     for i in range(break_count):
-        rows.append([InlineKeyboardButton(f"編輯第 {i+1} 段休息", callback_data=f"{CB_TRK}:br_sel:{i}")])
+        rows.append([InlineKeyboardButton(f"編輯第 {i + 1} 段休息", callback_data=f"{CB_TRK}:br_sel:{i}")])
     rows.append([InlineKeyboardButton("➕ 新增休息段", callback_data=f"{CB_TRK}:br_add")])
     rows.append([InlineKeyboardButton("⬅️ 回到確認", callback_data=f"{CB_TRK}:br_back_review")])
     return InlineKeyboardMarkup(rows)
@@ -185,8 +185,13 @@ def build_daily_retinol_kb(choice: Optional[str]) -> InlineKeyboardMarkup:
 
 def build_history_root_kb() -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton("📅 今天 Summary", callback_data=f"{CB_HIST}:today")],
-        [InlineKeyboardButton("🗓 近 7 天 Summary", callback_data=f"{CB_HIST}:7d")],
+        [InlineKeyboardButton("📅 今天", callback_data=f"{CB_HIST}:today")],
+        [InlineKeyboardButton("🗓 近 7 天（逐日）", callback_data=f"{CB_HIST}:7d_daily")],
+        [InlineKeyboardButton("📈 本週（週一～週日）統計 + 比例", callback_data=f"{CB_HIST}:this_week")],
+        [InlineKeyboardButton("📉 上週（週一～週日）統計 + 比例", callback_data=f"{CB_HIST}:last_week")],
+        [InlineKeyboardButton("📊 本月統計 + 比例", callback_data=f"{CB_HIST}:this_month")],
+        [InlineKeyboardButton("📊 上月統計 + 比例", callback_data=f"{CB_HIST}:last_month")],
+        [InlineKeyboardButton("🧾 自選時段", callback_data=f"{CB_HIST}:custom")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
     return InlineKeyboardMarkup(rows)
