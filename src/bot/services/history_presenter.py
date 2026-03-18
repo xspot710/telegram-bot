@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Iterable
 
 from ..services.summary_service import DaySummaryRow, RangeSummaryRow
+from ..store.repos.record_repo import DailyRecordEntry
 
 
 def sec_to_hm(seconds: int) -> str:
@@ -102,7 +103,8 @@ def render_daily_breakdown_7d(
     by_day: dict[str, list[DaySummaryRow]],
     label_of: callable,
     muscles_by_day: dict[str, list[str]],
-    daily_records_by_day: dict[str, dict[str, str]],
+    daily_records_by_day: dict[str, list[DailyRecordEntry]],
+    daily_record_line_of: callable,
 ) -> str:
     lines: list[str] = [title]
     if not by_day:
@@ -144,16 +146,11 @@ def render_daily_breakdown_7d(
             lines.append("• 健身：" + " + ".join(fit_parts))
 
         # Daily records
-        dr = daily_records_by_day.get(day) or {}
+        dr = daily_records_by_day.get(day) or []
         if dr:
-            # currently only retinol required; keep generic
-            items = []
-            for k, v in dr.items():
-                if k == "retinol":
-                    items.append(f"A醇：{'有用' if v == '1' else '沒用'}")
-                else:
-                    items.append(f"{k}：{v}")
-            lines.append("• 日常記錄：" + "、".join(items))
+            lines.append("• 日常記錄：")
+            for entry in dr:
+                lines.append(f"  - {daily_record_line_of(entry)}")
 
         # full list (compact)
         for r in rows:

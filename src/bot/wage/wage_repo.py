@@ -26,7 +26,7 @@ def fetch_work_sessions(db_path: Path, telegram_user_id: int, start_utc: int, en
     try:
         rows = conn.execute(
             """
-            SELECT id, start_ts, end_ts
+            SELECT id, start_ts, COALESCE(end_ts, ?) AS end_ts
             FROM sessions
             WHERE telegram_user_id = ?
               AND activity_type_id = 'work'
@@ -34,7 +34,7 @@ def fetch_work_sessions(db_path: Path, telegram_user_id: int, start_utc: int, en
               AND COALESCE(end_ts, ?) > ?
             ORDER BY start_ts ASC
             """,
-            (telegram_user_id, end_utc, end_utc, start_utc),
+            (end_utc, telegram_user_id, end_utc, end_utc, start_utc),
         ).fetchall()
 
         out: list[WorkSessionRow] = []

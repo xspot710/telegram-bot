@@ -7,7 +7,7 @@ from .handlers.fallback import on_unknown
 from .handlers.tracking import build_conversation_handler as build_tracking_conversation
 from .handlers.error import on_error
 
-from .handlers.daily_record import on_daily_callback
+from .handlers.daily_record import on_daily_callback, on_daily_time_input
 from .handlers.history import on_history_callback, cmd_history, on_history_text_input
 from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input, cmd_wage
 from .handlers.quote import on_quote_callback
@@ -25,6 +25,10 @@ def _utility_text_router(update, context):
     hist_state = context.user_data.get("_hist_state")
     if hist_state == "await_custom_range":
         return on_history_text_input(update, context)
+
+    daily_state = context.user_data.get("_daily_state")
+    if daily_state == "await_time":
+        return on_daily_time_input(update, context)
 
     return None
 

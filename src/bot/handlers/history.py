@@ -57,6 +57,13 @@ def _label_of(context: ContextTypes.DEFAULT_TYPE):
     return lambda activity_type_id: get_label_for_id(tree, activity_type_id)
 
 
+def _daily_record_line_of(entry, tz: str) -> str:
+    local_dt = datetime.fromtimestamp(entry.record_ts, tz=ZoneInfo("UTC")).astimezone(ZoneInfo(tz))
+    label = "A醇" if entry.record_key == "retinol" else entry.record_key
+    value = "有做" if entry.record_value == "1" else "沒做"
+    return f"{local_dt.strftime('%H:%M')} {label}：{value}"
+
+
 async def on_history_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not query:
@@ -84,21 +91,20 @@ async def on_history_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     if action == "today":
         day_str = datetime.now(ZoneInfo(tz)).date().isoformat()
         rows = day_summary(db_path, user_id, day_str, tz)
-        if not rows:
+        records = daily_records_for_day(db_path, user_id, day_str, tz)
+        muscles = muscles_in_day(db_path, user_id, day_str, tz)
+        if not rows and not records:
             await query.edit_message_text(f"📅 {day_str}\n\n（沒有資料）", reply_markup=build_history_result_kb())
             return
 
-        # today: show compact summary + daily records + muscles if any
-        muscles = muscles_in_day(db_path, user_id, day_str, tz)
-        records = daily_records_for_day(db_path, user_id, day_str)
-
         lines = [f"📅 {day_str}"]
-        total = sum(r.seconds for r in rows)
-        lines.append(f"總計：{int(total//3600)}h {int((total%3600)//60)}m")
-        lines.append("")
-        for r in rows:
-            label = label_of(r.activity_type_id)
-            lines.append(f"- {label}: {int(r.seconds//3600)}h {int((r.seconds%3600)//60)}m")
+        if rows:
+            total = sum(r.seconds for r in rows)
+            lines.append(f"總計：{int(total//3600)}h {int((total%3600)//60)}m")
+            lines.append("")
+            for r in rows:
+                label = label_of(r.activity_type_id)
+                lines.append(f"- {label}: {int(r.seconds//3600)}h {int((r.seconds%3600)//60)}m")
 
         if muscles:
             lines.append("")
@@ -106,33 +112,36 @@ async def on_history_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         if records:
             lines.append("")
-            # current only retinol required; keep generic
-            if "retinol" in records:
-                lines.append(f"🧴 A醇：{'有用' if records['retinol']=='1' else '沒用'}")
+            lines.append("🧾 日常記錄：")
+            for entry in records:
+                lines.append(f"- {_daily_record_line_of(entry, tz)}")
 
         await query.edit_message_text("\n".join(lines), reply_markup=build_history_result_kb())
         return
 
     if action == "7d_daily":
         rows = last_n_days_summary(db_path, user_id, 7, tz)
-        if not rows:
-            await query.edit_message_text("🗓 近 7 天（逐日）\n\n（沒有資料）", reply_markup=build_history_result_kb())
-            return
-
         by_day: dict[str, list] = defaultdict(list)
         for r in rows:
             by_day[r.date].append(r)
 
         muscles_by_day: dict[str, list[str]] = {}
-        daily_records_by_day: dict[str, dict[str, str]] = {}
+        daily_records_by_day: dict[str, list] = {}
 
-        # ensure 7 consecutive days exist in dict (even if empty, we won't render empties)
         local_today = datetime.now(ZoneInfo(tz)).date()
+        has_any = False
         for i in range(7):
             day = (local_today - timedelta(days=i)).isoformat()
-            if day in by_day:
+            day_records = daily_records_for_day(db_path, user_id, day, tz)
+            if day in by_day or day_records:
+                has_any = True
                 muscles_by_day[day] = muscles_in_day(db_path, user_id, day, tz)
-                daily_records_by_day[day] = daily_records_for_day(db_path, user_id, day)
+                daily_records_by_day[day] = day_records
+                by_day.setdefault(day, [])
+
+        if not has_any:
+            await query.edit_message_text("🗓 近 7 天（逐日）\n\n（沒有資料）", reply_markup=build_history_result_kb())
+            return
 
         text = render_daily_breakdown_7d(
             "🗓 近 7 天（逐日）",
@@ -140,6 +149,7 @@ async def on_history_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             label_of=label_of,
             muscles_by_day=muscles_by_day,
             daily_records_by_day=daily_records_by_day,
+            daily_record_line_of=lambda entry: _daily_record_line_of(entry, tz),
         )
         await query.edit_message_text(text, reply_markup=build_history_result_kb())
         return

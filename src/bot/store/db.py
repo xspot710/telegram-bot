@@ -15,16 +15,34 @@ def ensure_db(cfg: DBConfig) -> None:
     """
     - Ensure parent directory exists
     - Create DB file if missing
-    - Run initial migration (idempotent: CREATE TABLE IF NOT EXISTS)
+    - Apply all ordered SQL migrations in the migration directory once
     """
     cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Connect will create the file if it doesn't exist
     conn = sqlite3.connect(cfg.db_path)
     try:
         conn.execute("PRAGMA foreign_keys = ON;")
-        sql = cfg.migration_sql_path.read_text(encoding="utf-8")
-        conn.executescript(sql)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+              name TEXT PRIMARY KEY,
+              applied_at_ts INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
+            )
+            """
+        )
+
+        migration_dir = cfg.migration_sql_path.parent
+        applied = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM schema_migrations ORDER BY name ASC").fetchall()
+        }
+
+        for path in sorted(migration_dir.glob("*.sql")):
+            if path.name in applied:
+                continue
+            sql = path.read_text(encoding="utf-8")
+            conn.executescript(sql)
+            conn.execute("INSERT INTO schema_migrations (name) VALUES (?)", (path.name,))
         conn.commit()
     finally:
         conn.close()

@@ -5,7 +5,18 @@
       "id": "workout",
       "label": "運動",
       "children": [
-        { "id": "strength", "label": "重訓", "capabilities": ["multi_select_muscles"] },
+        {
+          "id": "strength",
+          "label": "重訓",
+          "attributes": [
+            {
+              "key": "muscle",
+              "label": "肌群",
+              "type": "multi_select",
+              "options": ["肩", "胸", "背", "二頭", "三頭", "腿", "腹"]
+            }
+          ]
+        },
         { "id": "cardio", "label": "有氧" }
       ]
     },
@@ -41,6 +52,5 @@
     },
     { "id": "wage", "label": "薪資計算", "capabilities": ["wage_calc"] },
     { "id": "history", "label": "歷史查詢", "capabilities": ["history"] }
-  ],
-  "muscle_groups": ["肩", "胸", "背", "二頭", "三頭", "腿", "腹"]
+  ]
 }

@@ -72,6 +72,11 @@ def get_capabilities_for_id(tree: List[Dict[str, Any]], item_id: str) -> List[st
     return list(item.get("capabilities") or []) if item else []
 
 
+def get_attributes_for_id(tree: List[Dict[str, Any]], item_id: str) -> List[Dict[str, Any]]:
+    item, _ = find_item_and_parent_path(tree, item_id)
+    return list(item.get("attributes") or []) if item else []
+
+
 # -------- Quote UI --------
 
 def build_quote_ack_kb() -> InlineKeyboardMarkup:
@@ -82,6 +87,7 @@ def build_quote_ack_kb() -> InlineKeyboardMarkup:
 
 def build_tracking_active_kb(
     is_work: bool,
+    is_paused: bool = False,
     can_open_other: bool = False,
     show_back_to_work: bool = False,
 ) -> InlineKeyboardMarkup:
@@ -90,13 +96,15 @@ def build_tracking_active_kb(
     if show_back_to_work:
         rows.append([InlineKeyboardButton("⬅️ 回到上班", callback_data=f"{CB_TRK}:back_to_work")])
 
-    if is_work:
+    if is_paused:
+        rows.append([InlineKeyboardButton("▶️ 恢復活動", callback_data=f"{CB_TRK}:resume")])
+    else:
         rows.append([
-            InlineKeyboardButton("☕ 休息開始", callback_data=f"{CB_TRK}:break_start"),
-            InlineKeyboardButton("✅ 休息結束", callback_data=f"{CB_TRK}:break_end"),
+            InlineKeyboardButton("☕ 暫停" if is_work else "⏸ 暫停", callback_data=f"{CB_TRK}:pause"),
         ])
-        if can_open_other:
-            rows.append([InlineKeyboardButton("🧩 開啟其它活動", callback_data=f"{CB_TRK}:open_other")])
+
+    rows.append([InlineKeyboardButton("🧩 新增子活動", callback_data=f"{CB_TRK}:open_other")])
+    rows.append([InlineKeyboardButton("🔀 切換活動", callback_data=f"{CB_TRK}:switch")])
 
     rows.extend([
         [InlineKeyboardButton("⏹ 結束", callback_data=f"{CB_TRK}:end")],
@@ -109,6 +117,7 @@ def build_tracking_active_kb(
 def build_tracking_review_kb(
     is_work: bool,
     is_strength: bool,
+    has_attributes: bool = False,
     show_back_to_work: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
@@ -121,10 +130,9 @@ def build_tracking_review_kb(
         [InlineKeyboardButton("🧭 編輯活動項目", callback_data=f"{CB_TRK}:edit_activity")],
         [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_TRK}:edit_note")],
     ])
-    if is_work:
-        rows.append([InlineKeyboardButton("☕ 管理休息段", callback_data=f"{CB_TRK}:breaks_manage")])
-    if is_strength:
-        rows.append([InlineKeyboardButton("💪 編輯肌群選擇", callback_data=f"{CB_TRK}:edit_muscles")])
+    rows.append([InlineKeyboardButton("⏸ 管理暫停段", callback_data=f"{CB_TRK}:breaks_manage")])
+    if is_strength or has_attributes:
+        rows.append([InlineKeyboardButton("🏷 編輯活動屬性", callback_data=f"{CB_TRK}:edit_attributes")])
 
     rows.extend([
         [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_TRK}:confirm")],
@@ -144,38 +152,57 @@ def build_strength_muscle_kb(muscles: List[str], selected: set[str]) -> InlineKe
     return InlineKeyboardMarkup(rows)
 
 
-def build_breaks_manage_kb(break_count: int) -> InlineKeyboardMarkup:
+def build_attribute_list_kb(attr_defs: List[Dict[str, Any]]) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
-    for i in range(break_count):
-        rows.append([InlineKeyboardButton(f"編輯第 {i + 1} 段休息", callback_data=f"{CB_TRK}:br_sel:{i}")])
-    rows.append([InlineKeyboardButton("➕ 新增休息段", callback_data=f"{CB_TRK}:br_add")])
+    for attr in attr_defs:
+        rows.append([InlineKeyboardButton(attr["label"], callback_data=f"{CB_TRK}:attr_pick:{attr['key']}")])
+    rows.append([InlineKeyboardButton("⬅️ 回到確認", callback_data=f"{CB_TRK}:attr_back_review")])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_attribute_multi_select_kb(attr_key: str, label: str, options: List[str], selected: set[str]) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for option in options:
+        mark = "✅ " if option in selected else "⬜ "
+        rows.append([InlineKeyboardButton(f"{mark}{option}", callback_data=f"{CB_TRK}:attr_toggle:{attr_key}:{option}")])
+    rows.append([InlineKeyboardButton(f"完成 {label}", callback_data=f"{CB_TRK}:attr_done:{attr_key}")])
+    rows.append([InlineKeyboardButton("⬅️ 返回屬性列表", callback_data=f"{CB_TRK}:attr_back_list")])
+    return InlineKeyboardMarkup(rows)
+
+
+def build_breaks_manage_kb(segment_count: int, segment_label: str) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for i in range(segment_count):
+        rows.append([InlineKeyboardButton(f"編輯第 {i + 1} 段{segment_label}", callback_data=f"{CB_TRK}:br_sel:{i}")])
+    rows.append([InlineKeyboardButton(f"➕ 新增{segment_label}段", callback_data=f"{CB_TRK}:br_add")])
     rows.append([InlineKeyboardButton("⬅️ 回到確認", callback_data=f"{CB_TRK}:br_back_review")])
     return InlineKeyboardMarkup(rows)
 
 
-def build_break_editor_kb(index: int) -> InlineKeyboardMarkup:
+def build_break_editor_kb(index: int, segment_label: str) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton("🕒 改休息開始", callback_data=f"{CB_TRK}:br_edit_start:{index}")],
-        [InlineKeyboardButton("🕘 改休息結束", callback_data=f"{CB_TRK}:br_edit_end:{index}")],
-        [InlineKeyboardButton("🗑 刪除此休息段", callback_data=f"{CB_TRK}:br_del:{index}")],
-        [InlineKeyboardButton("⬅️ 回到休息段列表", callback_data=f"{CB_TRK}:br_back_list")],
+        [InlineKeyboardButton(f"🕒 改{segment_label}開始", callback_data=f"{CB_TRK}:br_edit_start:{index}")],
+        [InlineKeyboardButton(f"🕘 改{segment_label}結束", callback_data=f"{CB_TRK}:br_edit_end:{index}")],
+        [InlineKeyboardButton(f"🗑 刪除此{segment_label}段", callback_data=f"{CB_TRK}:br_del:{index}")],
+        [InlineKeyboardButton(f"⬅️ 回到{segment_label}段列表", callback_data=f"{CB_TRK}:br_back_list")],
     ]
     return InlineKeyboardMarkup(rows)
 
 
 # -------- Daily record UI --------
 
-def build_daily_retinol_kb(choice: Optional[str]) -> InlineKeyboardMarkup:
-    yes_mark = "✅ 有用" if choice == "yes" else "有用"
-    no_mark = "✅ 沒用" if choice == "no" else "沒用"
+def build_daily_record_kb(record_key: str, choice: Optional[str]) -> InlineKeyboardMarkup:
+    yes_mark = "✅ 有做" if choice == "yes" else "有做"
+    no_mark = "✅ 沒做" if choice == "no" else "沒做"
 
     rows = [
         [
-            InlineKeyboardButton(yes_mark, callback_data=f"{CB_DAILY}:retinol:yes"),
-            InlineKeyboardButton(no_mark, callback_data=f"{CB_DAILY}:retinol:no"),
+            InlineKeyboardButton(yes_mark, callback_data=f"{CB_DAILY}:{record_key}:yes"),
+            InlineKeyboardButton(no_mark, callback_data=f"{CB_DAILY}:{record_key}:no"),
         ],
-        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_DAILY}:retinol:confirm")],
-        [InlineKeyboardButton("🗑 丟棄", callback_data=f"{CB_DAILY}:retinol:discard")],
+        [InlineKeyboardButton("🕒 編輯記錄時間", callback_data=f"{CB_DAILY}:{record_key}:edit_time")],
+        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_DAILY}:{record_key}:confirm")],
+        [InlineKeyboardButton("🗑 丟棄", callback_data=f"{CB_DAILY}:{record_key}:discard")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
     return InlineKeyboardMarkup(rows)

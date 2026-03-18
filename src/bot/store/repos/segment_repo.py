@@ -31,3 +31,20 @@ def insert_segments(db_path: Path, segments: list[SegmentDraft]) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def replace_segments(db_path: Path, session_id: int, segments: list[SegmentDraft]) -> None:
+    conn = get_conn(db_path)
+    try:
+        conn.execute("DELETE FROM session_segments WHERE session_id = ?", (session_id,))
+        if segments:
+            conn.executemany(
+                """
+                INSERT INTO session_segments (session_id, segment_type, start_ts, end_ts, note)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                [(s.session_id, s.segment_type, s.start_ts, s.end_ts, s.note) for s in segments],
+            )
+        conn.commit()
+    finally:
+        conn.close()

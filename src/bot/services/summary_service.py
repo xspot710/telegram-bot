@@ -6,6 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..store.db import get_conn
+from ..store.repos.record_repo import DailyRecordEntry, daily_record_entries_for_day
 
 
 @dataclass(frozen=True)
@@ -150,38 +151,40 @@ def muscles_in_day(db_path: Path, telegram_user_id: int, day_str: str, tz: str) 
     try:
         rows = conn.execute(
             """
-            SELECT DISTINCT t.tag_value AS muscle
-            FROM session_tags t
-            JOIN sessions s ON s.id = t.session_id
-            WHERE s.telegram_user_id = ?
-              AND s.activity_type_id = 'strength'
-              AND t.tag_key = 'muscle'
-              AND s.start_ts < ?
-              AND COALESCE(s.end_ts, ?) > ?
+            SELECT DISTINCT muscle
+            FROM (
+              SELECT t.tag_value AS muscle
+              FROM session_tags t
+              JOIN sessions s ON s.id = t.session_id
+              WHERE s.telegram_user_id = ?
+                AND s.activity_type_id = 'strength'
+                AND t.tag_key = 'muscle'
+                AND s.start_ts < ?
+                AND COALESCE(s.end_ts, ?) > ?
+
+              UNION
+
+              SELECT a.attr_value AS muscle
+              FROM session_attributes a
+              JOIN sessions s ON s.id = a.session_id
+              WHERE s.telegram_user_id = ?
+                AND s.activity_type_id = 'strength'
+                AND a.attr_key = 'muscle'
+                AND s.start_ts < ?
+                AND COALESCE(s.end_ts, ?) > ?
+            )
             ORDER BY muscle ASC
             """,
-            (telegram_user_id, end_utc, end_utc, start_utc),
+            (
+                telegram_user_id, end_utc, end_utc, start_utc,
+                telegram_user_id, end_utc, end_utc, start_utc,
+            ),
         ).fetchall()
         return [str(r["muscle"]) for r in rows]
     finally:
         conn.close()
 
 
-def daily_records_for_day(db_path: Path, telegram_user_id: int, day_str: str) -> dict[str, str]:
-    """
-    Return {record_key: record_value} for a given local date.
-    """
-    conn = get_conn(db_path)
-    try:
-        rows = conn.execute(
-            """
-            SELECT record_key, record_value
-            FROM daily_records
-            WHERE telegram_user_id = ?
-              AND record_date = ?
-            """,
-            (telegram_user_id, day_str),
-        ).fetchall()
-        return {str(r["record_key"]): str(r["record_value"]) for r in rows}
-    finally:
-        conn.close()
+def daily_records_for_day(db_path: Path, telegram_user_id: int, day_str: str, tz: str) -> list[DailyRecordEntry]:
+    start_utc, end_utc = _utc_range_for_local_day(day_str, tz)
+    return daily_record_entries_for_day(db_path, telegram_user_id, start_utc, end_utc)
