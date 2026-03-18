@@ -27,9 +27,11 @@ from ..ui.keyboards import (
     build_history_result_kb,
     get_label_for_id,
 )
+from ..ui.chat_cleanup import safe_delete_user_message, safe_edit_ui_message, set_ui_message
 
 
 UD_HIST_STATE = "_hist_state"  # e.g. "await_custom_range"
+UD_HIST_UI = "history_ui_message"
 
 
 async def cmd_history(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -38,9 +40,12 @@ async def cmd_history(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     so it won't overwrite the current tracking message.
     """
     if update.message:
-        await update.message.reply_text("📚 歷史查詢\n\n請選擇：", reply_markup=build_history_root_kb())
+        sent = await update.message.reply_text("📚 歷史查詢\n\n請選擇：", reply_markup=build_history_root_kb())
+        set_ui_message(context, UD_HIST_UI, sent.chat_id, sent.message_id)
+        await safe_delete_user_message(update, context)
     elif update.callback_query and update.callback_query.message:
-        await update.callback_query.message.reply_text("📚 歷史查詢\n\n請選擇：", reply_markup=build_history_root_kb())
+        sent = await update.callback_query.message.reply_text("📚 歷史查詢\n\n請選擇：", reply_markup=build_history_root_kb())
+        set_ui_message(context, UD_HIST_UI, sent.chat_id, sent.message_id)
 
 
 async def show_history_root(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -48,6 +53,8 @@ async def show_history_root(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not query:
         return
     await query.answer()
+    if query.message:
+        set_ui_message(context, UD_HIST_UI, query.message.chat_id, query.message.message_id)
     context.user_data.pop(UD_HIST_STATE, None)
     await query.edit_message_text("📚 歷史查詢\n\n請選擇：", reply_markup=build_history_root_kb())
 
@@ -218,6 +225,7 @@ async def on_history_text_input(update: Update, context: ContextTypes.DEFAULT_TY
     try:
         start_day, end_day = parse_custom_range_input(text_in)
     except Exception:
+        await safe_delete_user_message(update, context)
         await update.message.reply_text(
             "❌ 格式不正確。\n請輸入：YYYY-MM-DD ~ YYYY-MM-DD\n例如：2026-02-01 ~ 2026-02-15"
         )
@@ -228,4 +236,7 @@ async def on_history_text_input(update: Update, context: ContextTypes.DEFAULT_TY
     out = render_range_summary(title, rows, label_of=label_of, include_ratio=True)
 
     context.user_data.pop(UD_HIST_STATE, None)
-    await update.message.reply_text(out, reply_markup=build_history_result_kb())
+    await safe_delete_user_message(update, context)
+    if not await safe_edit_ui_message(context, UD_HIST_UI, text=out, reply_markup=build_history_result_kb()):
+        sent = await update.message.reply_text(out, reply_markup=build_history_result_kb())
+        set_ui_message(context, UD_HIST_UI, sent.chat_id, sent.message_id)

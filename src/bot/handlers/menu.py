@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from ..ui.chat_cleanup import safe_delete_user_message
 from ..ui.keyboards import (
     build_menu_kb,
     get_children_by_parent_id,
@@ -30,11 +31,13 @@ WELCOME_HINT = "請選擇你現在要開始或切換到的項目："
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["menu_parent_id"] = None
     await _send_menu(update, context, parent_id=None)
+    await safe_delete_user_message(update, context)
 
 
 async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["menu_parent_id"] = None
     await _send_menu(update, context, parent_id=None)
+    await safe_delete_user_message(update, context)
 
 
 async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

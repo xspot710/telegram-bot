@@ -10,11 +10,14 @@ from telegram.ext import ContextTypes
 from ..services.time_service import parse_user_datetime_to_utc_ts, utc_ts_to_local_str
 from ..store.repos.record_repo import DailyRecordDraft, insert_daily_record, local_now_utc_ts
 from ..store.repos.user_repo import ensure_user
+from ..ui.chat_cleanup import safe_delete_message, safe_delete_user_message, safe_edit_ui_message, set_ui_message
 from ..ui.keyboards import CB_DAILY, build_daily_record_kb
 
 
 UD_DAILY_STATE = "_daily_state"
 UD_DAILY_DRAFT = "daily_draft"
+UD_DAILY_UI = "daily_ui_message"
+UD_DAILY_PROMPT = "daily_prompt_message"
 
 
 @dataclass
@@ -49,22 +52,28 @@ def _render_daily_text(draft: DailyRecordLocalDraft, tz: str, fmt: str, warning:
     return "\n".join(lines)
 
 
+def _render_saved_text(draft: DailyRecordLocalDraft, tz: str, fmt: str, row_id: int) -> str:
+    value_text = "有做" if draft.record_value == "1" else "沒做"
+    when_text = utc_ts_to_local_str(draft.record_ts or 0, tz, fmt) if draft.record_ts else "（未設定）"
+    return (
+        f"✅ 已存檔（record_id={row_id}）\n\n"
+        f"🧾 {draft.label}（日常記錄）\n\n"
+        f"結果：{value_text}\n"
+        f"時間：{when_text}\n\n"
+        "你可以用 /menu 重新開始。"
+    )
+
+
 async def _safe_edit_message(context: ContextTypes.DEFAULT_TYPE, draft: DailyRecordLocalDraft, text: str) -> None:
-    if draft.source_chat_id is None or draft.source_message_id is None:
-        return
-    try:
-        await context.bot.edit_message_text(
-            chat_id=draft.source_chat_id,
-            message_id=draft.source_message_id,
-            text=text,
-            reply_markup=build_daily_record_kb(
-                draft.record_key,
-                "yes" if draft.record_value == "1" else "no" if draft.record_value == "0" else None,
-            ),
-        )
-    except BadRequest as exc:
-        if "Message is not modified" not in str(exc):
-            raise
+    await safe_edit_ui_message(
+        context,
+        UD_DAILY_UI,
+        text=text,
+        reply_markup=build_daily_record_kb(
+            draft.record_key,
+            "yes" if draft.record_value == "1" else "no" if draft.record_value == "0" else None,
+        ),
+    )
 
 
 async def start_daily_boolean(update: Update, context: ContextTypes.DEFAULT_TYPE, record_key: str, label: str) -> None:
@@ -83,6 +92,7 @@ async def start_daily_boolean(update: Update, context: ContextTypes.DEFAULT_TYPE
         source_message_id=query.message.message_id,
     )
     context.user_data[UD_DAILY_DRAFT] = draft
+    set_ui_message(context, UD_DAILY_UI, query.message.chat_id, query.message.message_id)
     context.user_data.pop(UD_DAILY_STATE, None)
     fmt = context.bot_data["settings"]["ui"]["time_format"]
     await _safe_edit_message(context, draft, _render_daily_text(draft, tz, fmt))
@@ -120,17 +130,21 @@ async def on_daily_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     if action == "edit_time":
         context.user_data[UD_DAILY_STATE] = "await_time"
-        await update.effective_chat.send_message(
+        sent = await update.effective_chat.send_message(
             "請輸入新的記錄時間：\n"
             "1) HH:MM（預設今天）\n"
             "2) YYYY-MM-DD HH:MM\n"
             "3) YYYY/MM/DD HH:MM"
         )
+        context.user_data[UD_DAILY_PROMPT] = {"chat_id": sent.chat_id, "message_id": sent.message_id}
         return
 
     if action == "discard":
         context.user_data.pop(UD_DAILY_DRAFT, None)
         context.user_data.pop(UD_DAILY_STATE, None)
+        prompt = context.user_data.pop(UD_DAILY_PROMPT, None)
+        if isinstance(prompt, dict):
+            await safe_delete_message(context, prompt["chat_id"], prompt["message_id"])
         await query.edit_message_text("🗑 已丟棄（未存檔）。\n\n你可以用 /menu 繼續。")
         return
 
@@ -155,7 +169,10 @@ async def on_daily_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
         context.user_data.pop(UD_DAILY_DRAFT, None)
         context.user_data.pop(UD_DAILY_STATE, None)
-        await query.edit_message_text(f"✅ 已存檔（record_id={row_id}）\n\n{_render_daily_text(draft, tz, fmt)}")
+        prompt = context.user_data.pop(UD_DAILY_PROMPT, None)
+        if isinstance(prompt, dict):
+            await safe_delete_message(context, prompt["chat_id"], prompt["message_id"])
+        await query.edit_message_text(_render_saved_text(draft, tz, fmt, row_id))
 
 
 async def on_daily_time_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -179,4 +196,8 @@ async def on_daily_time_input(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     context.user_data[UD_DAILY_DRAFT] = draft
     context.user_data.pop(UD_DAILY_STATE, None)
+    prompt = context.user_data.pop(UD_DAILY_PROMPT, None)
+    if isinstance(prompt, dict):
+        await safe_delete_message(context, prompt["chat_id"], prompt["message_id"])
+    await safe_delete_user_message(update, context)
     await _safe_edit_message(context, draft, _render_daily_text(draft, tz, fmt))

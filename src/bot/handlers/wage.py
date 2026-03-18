@@ -14,6 +14,7 @@ from telegram.ext import (
     filters,
 )
 
+from ..ui.chat_cleanup import safe_delete_user_message, safe_edit_ui_message, set_ui_message
 from ..ui.keyboards import CB_WAGE, build_wage_root_kb, build_wage_result_kb, build_wage_import_kb
 from ..wage.wage_service import (
     most_recent_complete_week,
@@ -30,6 +31,7 @@ UD_WAGE_LAST_RESULT = "wage_last_result"
 
 # router uses this key to decide whether to route text to wage
 UD_WAGE_STATE = "_wage_state"
+UD_WAGE_UI = "wage_ui_message"
 
 
 _DATE1 = re.compile(r"^\s*(\d{4})-(\d{2})-(\d{2})\s*$")
@@ -78,9 +80,12 @@ async def cmd_wage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop(UD_WAGE_STATE, None)
 
     if update.message:
-        await update.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+        sent = await update.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+        set_ui_message(context, UD_WAGE_UI, sent.chat_id, sent.message_id)
+        await safe_delete_user_message(update, context)
     elif update.callback_query and update.callback_query.message:
-        await update.callback_query.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+        sent = await update.callback_query.message.reply_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
+        set_ui_message(context, UD_WAGE_UI, sent.chat_id, sent.message_id)
 
 
 # (Optional) conversation skeleton if you ever want to register it later; not required now.
@@ -108,6 +113,8 @@ async def show_wage_root(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if not q:
         return
     await q.answer()
+    if q.message:
+        set_ui_message(context, UD_WAGE_UI, q.message.chat_id, q.message.message_id)
     context.user_data.pop(UD_WAGE_STATE, None)
     await q.edit_message_text("💰 薪資計算\n\n請選擇：", reply_markup=build_wage_root_kb())
 
@@ -216,7 +223,12 @@ async def on_pick_date_input(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data[UD_WAGE_WEEK] = week
     context.user_data[UD_WAGE_LAST_RESULT] = bd
 
-    await update.message.reply_text(_render_result_text(bd, week), reply_markup=build_wage_result_kb())
+    await safe_delete_user_message(update, context)
+    text = _render_result_text(bd, week)
+    markup = build_wage_result_kb()
+    if not await safe_edit_ui_message(context, UD_WAGE_UI, text=text, reply_markup=markup):
+        sent = await update.message.reply_text(text, reply_markup=markup)
+        set_ui_message(context, UD_WAGE_UI, sent.chat_id, sent.message_id)
     return ConversationHandler.END
 
 
@@ -277,5 +289,9 @@ async def on_import_input(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         "（此處只按你輸入的『已匯入時數』做估算。）"
     )
 
-    await update.message.reply_text(msg, reply_markup=build_wage_result_kb())
+    await safe_delete_user_message(update, context)
+    markup = build_wage_result_kb()
+    if not await safe_edit_ui_message(context, UD_WAGE_UI, text=msg, reply_markup=markup):
+        sent = await update.message.reply_text(msg, reply_markup=markup)
+        set_ui_message(context, UD_WAGE_UI, sent.chat_id, sent.message_id)
     return ConversationHandler.END

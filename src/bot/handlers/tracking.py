@@ -26,6 +26,7 @@ from ..store.repos.session_repo import (
     update_session_status,
 )
 from ..store.repos.user_repo import ensure_user
+from ..ui.chat_cleanup import safe_delete_user_message, safe_edit_ui_message, set_ui_message
 from ..ui.keyboards import (
     CB_TRK,
     build_attribute_list_kb,
@@ -49,6 +50,7 @@ UD_SWITCH_PARENT_LABEL = "switch_parent_label"
 UD_ATTR_KEY = "attr_edit_key"
 UD_BR_INDEX = "break_edit_index"
 UD_BR_ADD_TEMP_START = "break_add_temp_start"
+UD_TRK_UI = "tracking_ui_message"
 
 
 @dataclass
@@ -196,6 +198,10 @@ async def _safe_edit_message(query, text: str, reply_markup=None) -> None:
     except BadRequest as exc:
         if "Message is not modified" not in str(exc):
             raise
+
+
+async def _safe_edit_ui(context: ContextTypes.DEFAULT_TYPE, text: str, reply_markup=None) -> bool:
+    return await safe_edit_ui_message(context, UD_TRK_UI, text=text, reply_markup=reply_markup)
 
 
 def _render_segments_manage_text(draft: DraftSession, tz: str, fmt: str) -> str:
@@ -395,6 +401,8 @@ async def _render_current(update: Update, context: ContextTypes.DEFAULT_TYPE, dr
     q = update.callback_query
     if not q:
         return
+    if q.message:
+        set_ui_message(context, UD_TRK_UI, q.message.chat_id, q.message.message_id)
     tz, fmt = _time_cfg(context)
     await q.edit_message_text(
         text=_render_active_text(context, draft, tz, fmt),
@@ -515,6 +523,8 @@ async def on_tracking_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if not query:
         return ConversationHandler.END
     await query.answer()
+    if query.message:
+        set_ui_message(context, UD_TRK_UI, query.message.chat_id, query.message.message_id)
 
     draft = _current_draft(context)
     if not draft:
@@ -793,7 +803,9 @@ async def on_edit_start_input(update: Update, context: ContextTypes.DEFAULT_TYPE
     _replace_current_draft(context, draft)
     text = _render_review_text(context, draft, tz, fmt) if draft.end_ts else _render_active_text(context, draft, tz, fmt)
     markup = _review_kb(context, draft) if draft.end_ts else build_tracking_active_kb(is_work=_is_work(draft), is_paused=_has_open_pause(draft))
-    await update.message.reply_text(text, reply_markup=markup)
+    await safe_delete_user_message(update, context)
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -808,7 +820,11 @@ async def on_edit_end_input(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("❌ 時間格式不正確。請再試一次，例如：16:05 或 2026-02-16 16:05")
         return EDIT_END
     _replace_current_draft(context, draft)
-    await update.message.reply_text(_render_review_text(context, draft, tz, fmt), reply_markup=_review_kb(context, draft))
+    await safe_delete_user_message(update, context)
+    text = _render_review_text(context, draft, tz, fmt)
+    markup = _review_kb(context, draft)
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -821,7 +837,9 @@ async def on_edit_note_input(update: Update, context: ContextTypes.DEFAULT_TYPE)
     tz, fmt = _time_cfg(context)
     text = _render_review_text(context, draft, tz, fmt) if draft.end_ts else _render_active_text(context, draft, tz, fmt)
     markup = _review_kb(context, draft) if draft.end_ts else build_tracking_active_kb(is_work=_is_work(draft), is_paused=_has_open_pause(draft))
-    await update.message.reply_text(text, reply_markup=markup)
+    await safe_delete_user_message(update, context)
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -836,10 +854,11 @@ async def on_edit_attr_text_input(update: Update, context: ContextTypes.DEFAULT_
 
     draft.attributes[attr_key] = (update.message.text or "").strip()
     _replace_current_draft(context, draft)
-    await update.message.reply_text(
-        "🏷 請選擇要編輯的屬性：",
-        reply_markup=build_attribute_list_kb(_activity_attr_defs(context, draft.activity_type_id)),
-    )
+    await safe_delete_user_message(update, context)
+    text = "🏷 請選擇要編輯的屬性："
+    markup = build_attribute_list_kb(_activity_attr_defs(context, draft.activity_type_id))
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -860,10 +879,11 @@ async def on_break_edit_start_input(update: Update, context: ContextTypes.DEFAUL
         return BR_EDIT_START
 
     _replace_current_draft(context, draft)
-    await update.message.reply_text(
-        _render_segment_editor_text(draft, idx, tz, fmt),
-        reply_markup=build_break_editor_kb(idx, _pause_label(draft)),
-    )
+    await safe_delete_user_message(update, context)
+    text = _render_segment_editor_text(draft, idx, tz, fmt)
+    markup = build_break_editor_kb(idx, _pause_label(draft))
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -884,10 +904,11 @@ async def on_break_edit_end_input(update: Update, context: ContextTypes.DEFAULT_
         return BR_EDIT_END
 
     _replace_current_draft(context, draft)
-    await update.message.reply_text(
-        _render_segment_editor_text(draft, idx, tz, fmt),
-        reply_markup=build_break_editor_kb(idx, _pause_label(draft)),
-    )
+    await safe_delete_user_message(update, context)
+    text = _render_segment_editor_text(draft, idx, tz, fmt)
+    markup = build_break_editor_kb(idx, _pause_label(draft))
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
 
 
@@ -904,9 +925,10 @@ async def on_break_add_start_input(update: Update, context: ContextTypes.DEFAULT
         return BR_ADD_START
 
     context.user_data[UD_BR_ADD_TEMP_START] = start_ts
-    await update.message.reply_text(
-        f"➕ 新增{_pause_label(draft)}段\n\n請輸入結束時間：\n格式支援：HH:MM / YYYY-MM-DD HH:MM / YYYY/MM/DD HH:MM"
-    )
+    await safe_delete_user_message(update, context)
+    text = f"➕ 新增{_pause_label(draft)}段\n\n請輸入結束時間：\n格式支援：HH:MM / YYYY-MM-DD HH:MM / YYYY/MM/DD HH:MM"
+    if not await _safe_edit_ui(context, text):
+        await update.message.reply_text(text)
     return BR_ADD_END
 
 
@@ -930,8 +952,9 @@ async def on_break_add_end_input(update: Update, context: ContextTypes.DEFAULT_T
     draft.segments.append(LocalSegment(segment_type=_pause_segment_type(draft), start_ts=start_ts, end_ts=end_ts))
     _replace_current_draft(context, draft)
     context.user_data.pop(UD_BR_ADD_TEMP_START, None)
-    await update.message.reply_text(
-        _render_segments_manage_text(draft, tz, fmt),
-        reply_markup=build_breaks_manage_kb(len(draft.segments), _pause_label(draft)),
-    )
+    await safe_delete_user_message(update, context)
+    text = _render_segments_manage_text(draft, tz, fmt)
+    markup = build_breaks_manage_kb(len(draft.segments), _pause_label(draft))
+    if not await _safe_edit_ui(context, text, reply_markup=markup):
+        await update.message.reply_text(text, reply_markup=markup)
     return ConversationHandler.END
