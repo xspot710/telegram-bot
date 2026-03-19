@@ -51,6 +51,7 @@
       ]
     },
     { "id": "wage", "label": "薪資計算", "capabilities": ["wage_calc"] },
-    { "id": "history", "label": "歷史查詢", "capabilities": ["history"] }
+    { "id": "history", "label": "歷史查詢", "capabilities": ["history"] },
+    { "id": "records", "label": "資料管理", "capabilities": ["record_admin"] }
   ]
 }

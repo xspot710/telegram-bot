@@ -28,3 +28,27 @@ def insert_tags(db_path: Path, tags: list[TagDraft]) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def list_tags_for_session(db_path: Path, session_id: int) -> list[TagDraft]:
+    conn = get_conn(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT session_id, tag_key, tag_value
+            FROM session_tags
+            WHERE session_id = ?
+            ORDER BY tag_key ASC, tag_value ASC, id ASC
+            """,
+            (session_id,),
+        ).fetchall()
+        return [
+            TagDraft(
+                session_id=int(r["session_id"]),
+                tag_key=str(r["tag_key"]),
+                tag_value=str(r["tag_value"]),
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()

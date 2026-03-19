@@ -21,6 +21,7 @@ from .tracking import (
 
 from .daily_record import start_daily_boolean
 from .history import show_history_root
+from .records import show_records_root
 from .wage import show_wage_root
 
 
@@ -86,6 +87,10 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
         if "wage_calc" in caps or leaf_id == "wage":
             await show_wage_root(update, context)
+            return
+
+        if "record_admin" in caps or leaf_id == "records":
+            await show_records_root(update, context)
             return
 
         if leaf_id == "retinol" or "daily_boolean" in caps:

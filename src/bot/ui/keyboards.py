@@ -11,6 +11,7 @@ CB_DAILY = "daily"
 CB_HIST = "hist"
 CB_WAGE = "wage"
 CB_QUOTE = "quote"
+CB_RECORDS = "records"
 
 
 def _has_children(item: Dict[str, Any]) -> bool:
@@ -227,6 +228,28 @@ def build_history_root_kb() -> InlineKeyboardMarkup:
 def build_history_result_kb() -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("⬅️ 返回查詢選單", callback_data=f"{CB_HIST}:back_root")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_records_root_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("📅 今天", callback_data=f"{CB_RECORDS}:today")],
+        [InlineKeyboardButton("🗓 近 7 天", callback_data=f"{CB_RECORDS}:last7")],
+        [InlineKeyboardButton("🧾 自選時段", callback_data=f"{CB_RECORDS}:custom_range")],
+        [InlineKeyboardButton("🔎 查看 session_id 詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
+        [InlineKeyboardButton("🗑 刪除 session_id", callback_data=f"{CB_RECORDS}:delete_prompt")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_records_result_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🔎 查看 session_id 詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
+        [InlineKeyboardButton("🗑 刪除 session_id", callback_data=f"{CB_RECORDS}:delete_prompt")],
+        [InlineKeyboardButton("⬅️ 返回資料管理", callback_data=f"{CB_RECORDS}:back_root")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
     return InlineKeyboardMarkup(rows)

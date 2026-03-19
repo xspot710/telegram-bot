@@ -48,3 +48,29 @@ def replace_segments(db_path: Path, session_id: int, segments: list[SegmentDraft
         conn.commit()
     finally:
         conn.close()
+
+
+def list_segments_for_session(db_path: Path, session_id: int) -> list[SegmentDraft]:
+    conn = get_conn(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT session_id, segment_type, start_ts, end_ts, note
+            FROM session_segments
+            WHERE session_id = ?
+            ORDER BY start_ts ASC, id ASC
+            """,
+            (session_id,),
+        ).fetchall()
+        return [
+            SegmentDraft(
+                session_id=int(r["session_id"]),
+                segment_type=str(r["segment_type"]),
+                start_ts=int(r["start_ts"]),
+                end_ts=int(r["end_ts"]) if r["end_ts"] is not None else None,
+                note=str(r["note"]) if r["note"] is not None else None,
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()

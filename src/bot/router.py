@@ -9,6 +9,7 @@ from .handlers.error import on_error
 
 from .handlers.daily_record import on_daily_callback, on_daily_time_input
 from .handlers.history import on_history_callback, cmd_history, on_history_text_input
+from .handlers.records import on_records_callback, on_records_text_input, cmd_records
 from .handlers.wage import on_wage_callback, on_pick_date_input, on_import_input, cmd_wage
 from .handlers.quote import on_quote_callback
 
@@ -30,6 +31,10 @@ def _utility_text_router(update, context):
     if daily_state == "await_time":
         return on_daily_time_input(update, context)
 
+    records_state = context.user_data.get("_records_state")
+    if records_state in {"await_custom_range", "await_detail_id", "await_delete_id"}:
+        return on_records_text_input(update, context)
+
     return None
 
 
@@ -40,6 +45,7 @@ def register_handlers(app: Application) -> None:
     # always-available utilities
     app.add_handler(CommandHandler("history", cmd_history))
     app.add_handler(CommandHandler("wage", cmd_wage))
+    app.add_handler(CommandHandler("records", cmd_records))
 
     app.add_handler(build_tracking_conversation())
 
@@ -48,6 +54,7 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CallbackQueryHandler(on_wage_callback, pattern=r"^wage:"))
     app.add_handler(CallbackQueryHandler(on_daily_callback, pattern=r"^daily:"))
     app.add_handler(CallbackQueryHandler(on_history_callback, pattern=r"^hist:"))
+    app.add_handler(CallbackQueryHandler(on_records_callback, pattern=r"^records:"))
 
     # utility text input router (must be before fallback)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, _utility_text_router), group=0)
