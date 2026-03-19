@@ -18,6 +18,8 @@ class DailyRecordDraft:
 
 @dataclass(frozen=True)
 class DailyRecordEntry:
+    record_id: int
+    telegram_user_id: int
     record_key: str
     record_value: str
     record_ts: int
@@ -53,7 +55,7 @@ def daily_record_entries_for_day(db_path: Path, telegram_user_id: int, start_utc
     try:
         rows = conn.execute(
             """
-            SELECT record_key, record_value, record_ts
+            SELECT id, telegram_user_id, record_key, record_value, record_ts
             FROM daily_record_events
             WHERE telegram_user_id = ?
               AND record_ts >= ?
@@ -64,6 +66,32 @@ def daily_record_entries_for_day(db_path: Path, telegram_user_id: int, start_utc
         ).fetchall()
         return [
             DailyRecordEntry(
+                record_id=int(r["id"]),
+                telegram_user_id=int(r["telegram_user_id"]),
+                record_key=str(r["record_key"]),
+                record_value=str(r["record_value"]),
+                record_ts=int(r["record_ts"]),
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def list_all_daily_record_entries(db_path: Path) -> list[DailyRecordEntry]:
+    conn = get_conn(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, telegram_user_id, record_key, record_value, record_ts
+            FROM daily_record_events
+            ORDER BY telegram_user_id ASC, record_ts ASC, id ASC
+            """
+        ).fetchall()
+        return [
+            DailyRecordEntry(
+                record_id=int(r["id"]),
+                telegram_user_id=int(r["telegram_user_id"]),
                 record_key=str(r["record_key"]),
                 record_value=str(r["record_value"]),
                 record_ts=int(r["record_ts"]),

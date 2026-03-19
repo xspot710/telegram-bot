@@ -11,3 +11,8 @@ __pycache__/
 
 # local data
 data/
+
+# firebase credentials
+serviceAccountKey.json
+serviceAccountKey*.json
+firebase-service-account*.json

@@ -214,3 +214,30 @@ def delete_session_for_user(db_path: Path, telegram_user_id: int, session_id: in
         return True
     finally:
         conn.close()
+
+
+def list_all_session_details(db_path: Path) -> list[SessionDetail]:
+    conn = get_conn(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, telegram_user_id, activity_type_id, status, start_ts, end_ts, note, parent_session_id
+            FROM sessions
+            ORDER BY telegram_user_id ASC, start_ts ASC, id ASC
+            """
+        ).fetchall()
+        return [
+            SessionDetail(
+                session_id=int(r["id"]),
+                telegram_user_id=int(r["telegram_user_id"]),
+                activity_type_id=str(r["activity_type_id"]),
+                status=str(r["status"]),
+                start_ts=int(r["start_ts"]),
+                end_ts=int(r["end_ts"]) if r["end_ts"] is not None else None,
+                note=str(r["note"]) if r["note"] is not None else None,
+                parent_session_id=int(r["parent_session_id"]) if r["parent_session_id"] is not None else None,
+            )
+            for r in rows
+        ]
+    finally:
+        conn.close()

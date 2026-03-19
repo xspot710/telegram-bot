@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from ..services.history_presenter import parse_custom_range_input
+from ..services.firestore_sync_service import sync_sqlite_to_firestore
 from ..store.repos.segment_repo import list_segments_for_session
 from ..store.repos.session_attribute_repo import list_session_attributes
 from ..store.repos.session_repo import delete_session_for_user, get_session_detail, list_sessions_in_range
@@ -52,7 +53,7 @@ def _render_root_text() -> str:
     return (
         "🗂 資料管理\n\n"
         "你可以先列出某個時間區間內的所有活動與 session_id，"
-        "再用 session_id 查看詳細內容或刪除該筆活動。"
+        "再用 session_id 查看詳細內容、刪除該筆活動，或同步到 Firestore。"
     )
 
 
@@ -145,6 +146,7 @@ async def on_records_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     tz = context.bot_data["settings"]["app"]["timezone"]
     fmt = context.bot_data["settings"]["ui"]["time_format"]
     db_path = context.bot_data["db_path"]
+    root = context.bot_data.get("root")
     user_id = query.from_user.id
 
     if action == "back_root":
@@ -197,6 +199,25 @@ async def on_records_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             "🗑 請輸入要刪除的 session_id\n例如：123\n\n刪除後無法復原。",
             reply_markup=build_records_result_kb(),
         )
+        return
+
+    if action == "sync_firestore":
+        try:
+            result = sync_sqlite_to_firestore(db_path, root=root)
+            text = (
+                "☁️ Firestore 同步完成\n\n"
+                f"新增：{result.inserted}\n"
+                f"更新：{result.updated}\n"
+                f"刪除：{result.deleted}\n"
+                f"略過：{result.skipped}"
+            )
+        except Exception as exc:
+            text = (
+                "❌ Firestore 同步失敗\n\n"
+                f"{type(exc).__name__}: {exc}\n\n"
+                "請確認 .env 內的 FIREBASE_CREDENTIALS / FIREBASE_SERVICE_ACCOUNT_PATH 與 Firestore 權限設定。"
+            )
+        await query.edit_message_text(text, reply_markup=build_records_result_kb())
         return
 
 
