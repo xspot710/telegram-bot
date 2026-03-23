@@ -22,6 +22,7 @@ from .tracking import (
 from .daily_record import start_daily_boolean
 from .history import show_history_root
 from .records import show_records_root
+from .sleep import start_sleep
 from .wage import show_wage_root
 
 
@@ -91,6 +92,10 @@ async def on_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
         if "record_admin" in caps or leaf_id == "records":
             await show_records_root(update, context)
+            return
+
+        if "sleep_track" in caps or leaf_id == "sleep":
+            await start_sleep(update, context, activity_label=label)
             return
 
         if leaf_id == "retinol" or "daily_boolean" in caps:

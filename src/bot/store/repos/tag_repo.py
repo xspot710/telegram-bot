@@ -30,6 +30,23 @@ def insert_tags(db_path: Path, tags: list[TagDraft]) -> None:
         conn.close()
 
 
+def replace_tags(db_path: Path, session_id: int, tags: list[TagDraft]) -> None:
+    conn = get_conn(db_path)
+    try:
+        conn.execute("DELETE FROM session_tags WHERE session_id = ?", (session_id,))
+        if tags:
+            conn.executemany(
+                """
+                INSERT INTO session_tags (session_id, tag_key, tag_value)
+                VALUES (?, ?, ?)
+                """,
+                [(t.session_id, t.tag_key, t.tag_value) for t in tags],
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def list_tags_for_session(db_path: Path, session_id: int) -> list[TagDraft]:
     conn = get_conn(db_path)
     try:

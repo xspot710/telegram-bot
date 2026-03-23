@@ -16,7 +16,7 @@ ui:
   time_format: "%Y-%m-%d %H:%M"
 
 quotes:
-  enabled: true
+  enabled: false
   categories:
     work: true
     workout: true

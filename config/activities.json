@@ -1,6 +1,7 @@
 {
   "menu": [
     { "id": "work", "label": "上班", "capabilities": ["segments_break"] },
+    { "id": "sleep", "label": "睡眠", "capabilities": ["sleep_track"] },
     {
       "id": "workout",
       "label": "運動",

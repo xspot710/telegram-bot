@@ -12,6 +12,7 @@ CB_HIST = "hist"
 CB_WAGE = "wage"
 CB_QUOTE = "quote"
 CB_RECORDS = "records"
+CB_SLEEP = "sleep"
 
 
 def _has_children(item: Dict[str, Any]) -> bool:
@@ -209,6 +210,28 @@ def build_daily_record_kb(record_key: str, choice: Optional[str]) -> InlineKeybo
     return InlineKeyboardMarkup(rows)
 
 
+# -------- Sleep UI --------
+
+def build_sleep_active_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🛌 睡眠", callback_data=f"{CB_SLEEP}:sleep")],
+        [InlineKeyboardButton("⏰ 起床", callback_data=f"{CB_SLEEP}:wake")],
+        [InlineKeyboardButton("🗑 取消", callback_data=f"{CB_SLEEP}:discard")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_sleep_review_kb() -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🕒 編輯睡眠時間", callback_data=f"{CB_SLEEP}:edit_start")],
+        [InlineKeyboardButton("🕘 編輯起床時間", callback_data=f"{CB_SLEEP}:edit_end")],
+        [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_SLEEP}:edit_note")],
+        [InlineKeyboardButton("✅ 確認存檔", callback_data=f"{CB_SLEEP}:confirm")],
+        [InlineKeyboardButton("🗑 捨棄不存", callback_data=f"{CB_SLEEP}:discard")],
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
 # -------- History UI --------
 
 def build_history_root_kb() -> InlineKeyboardMarkup:
@@ -238,8 +261,8 @@ def build_records_root_kb() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("📅 今天", callback_data=f"{CB_RECORDS}:today")],
         [InlineKeyboardButton("🗓 近 7 天", callback_data=f"{CB_RECORDS}:last7")],
         [InlineKeyboardButton("🧾 自選時段", callback_data=f"{CB_RECORDS}:custom_range")],
-        [InlineKeyboardButton("🔎 查看 session_id 詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
-        [InlineKeyboardButton("🗑 刪除 session_id", callback_data=f"{CB_RECORDS}:delete_prompt")],
+        [InlineKeyboardButton("🔎 查看 session 編號詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
+        [InlineKeyboardButton("🗑 刪除 session 編號", callback_data=f"{CB_RECORDS}:delete_prompt")],
         [InlineKeyboardButton("☁️ 同步到 Firestore", callback_data=f"{CB_RECORDS}:sync_firestore")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
@@ -248,12 +271,32 @@ def build_records_root_kb() -> InlineKeyboardMarkup:
 
 def build_records_result_kb() -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton("🔎 查看 session_id 詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
-        [InlineKeyboardButton("🗑 刪除 session_id", callback_data=f"{CB_RECORDS}:delete_prompt")],
+        [InlineKeyboardButton("🔎 查看 session 編號詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
+        [InlineKeyboardButton("🗑 刪除 session 編號", callback_data=f"{CB_RECORDS}:delete_prompt")],
         [InlineKeyboardButton("☁️ 同步到 Firestore", callback_data=f"{CB_RECORDS}:sync_firestore")],
         [InlineKeyboardButton("⬅️ 返回資料管理", callback_data=f"{CB_RECORDS}:back_root")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
+    return InlineKeyboardMarkup(rows)
+
+
+def build_records_detail_kb(has_attributes: bool = False) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton("🧭 編輯活動", callback_data=f"{CB_RECORDS}:edit_activity")],
+        [InlineKeyboardButton("🔗 編輯父活動", callback_data=f"{CB_RECORDS}:edit_parent")],
+        [InlineKeyboardButton("🕒 編輯開始時間", callback_data=f"{CB_RECORDS}:edit_start")],
+        [InlineKeyboardButton("🕘 編輯結束時間", callback_data=f"{CB_RECORDS}:edit_end")],
+        [InlineKeyboardButton("📝 編輯備註", callback_data=f"{CB_RECORDS}:edit_note")],
+        [InlineKeyboardButton("⏸ 編輯暫停/休息段", callback_data=f"{CB_RECORDS}:edit_segments")],
+        [InlineKeyboardButton("🏷 編輯舊標籤", callback_data=f"{CB_RECORDS}:edit_tags")],
+    ]
+    if has_attributes:
+        rows.append([InlineKeyboardButton("🏷 編輯屬性", callback_data=f"{CB_RECORDS}:edit_attributes")])
+    rows.extend([
+        [InlineKeyboardButton("🔎 查看其他 session", callback_data=f"{CB_RECORDS}:detail_prompt")],
+        [InlineKeyboardButton("⬅️ 返回資料管理", callback_data=f"{CB_RECORDS}:back_root")],
+        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
+    ])
     return InlineKeyboardMarkup(rows)
 
 

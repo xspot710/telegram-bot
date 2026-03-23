@@ -23,6 +23,7 @@ from ..store.repos.session_repo import (
     create_session,
     delete_session,
     finalize_session,
+    get_session_code,
     update_session_status,
 )
 from ..store.repos.user_repo import ensure_user
@@ -768,7 +769,8 @@ async def on_tracking_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             return ConversationHandler.END
 
         _clear_modes(context)
-        await query.edit_message_text(f"✅ 已存檔（session_id={draft.session_id}）\n\n你可以用 /menu 開始下一個活動。")
+        session_code = get_session_code(db_path, draft.session_id) or str(draft.session_id)
+        await query.edit_message_text(f"✅ 已存檔（session={session_code}）\n\n你可以用 /menu 開始下一個活動。")
         return ConversationHandler.END
 
     if action == "discard":
