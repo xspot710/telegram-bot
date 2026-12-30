@@ -41,9 +41,12 @@ def ensure_db(cfg: DBConfig) -> None:
             if path.name in applied:
                 continue
             sql = path.read_text(encoding="utf-8")
-            conn.executescript(sql)
-            conn.execute("INSERT INTO schema_migrations (name) VALUES (?)", (path.name,))
-        conn.commit()
+            # executescript can commit a pending transaction before running.
+            # Start inside the script so a failed migration or ledger insert
+            # rolls back both. Migration files must not manage transactions.
+            with conn:
+                conn.executescript("BEGIN IMMEDIATE;\n" + sql)
+                conn.execute("INSERT INTO schema_migrations (name) VALUES (?)", (path.name,))
     finally:
         conn.close()
 

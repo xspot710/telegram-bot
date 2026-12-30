@@ -256,16 +256,17 @@ def build_history_result_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def build_records_root_kb() -> InlineKeyboardMarkup:
+def build_records_root_kb(*, allow_sync: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("📅 今天", callback_data=f"{CB_RECORDS}:today")],
         [InlineKeyboardButton("🗓 近 7 天", callback_data=f"{CB_RECORDS}:last7")],
         [InlineKeyboardButton("🧾 自選時段", callback_data=f"{CB_RECORDS}:custom_range")],
         [InlineKeyboardButton("🔎 查看 session 編號詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
         [InlineKeyboardButton("🗑 刪除 session 編號", callback_data=f"{CB_RECORDS}:delete_prompt")],
-        [InlineKeyboardButton("☁️ 同步到 Firestore", callback_data=f"{CB_RECORDS}:sync_firestore")],
-        [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]
+    if allow_sync:
+        rows.append([InlineKeyboardButton("☁️ 與 Firestore 同步所有使用者的資料", callback_data=f"{CB_RECORDS}:sync_firestore")])
+    rows.append([InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -273,7 +274,6 @@ def build_records_result_kb() -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton("🔎 查看 session 編號詳情", callback_data=f"{CB_RECORDS}:detail_prompt")],
         [InlineKeyboardButton("🗑 刪除 session 編號", callback_data=f"{CB_RECORDS}:delete_prompt")],
-        [InlineKeyboardButton("☁️ 同步到 Firestore", callback_data=f"{CB_RECORDS}:sync_firestore")],
         [InlineKeyboardButton("⬅️ 返回資料管理", callback_data=f"{CB_RECORDS}:back_root")],
         [InlineKeyboardButton("⬅️ 返回主選單", callback_data=f"{CB_MENU}:back:root")],
     ]

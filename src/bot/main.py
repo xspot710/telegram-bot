@@ -16,11 +16,15 @@ from .store.db import DBConfig, ensure_db
 
 
 def _project_root() -> Path:
-    current = Path(__file__).resolve()
-    for parent in [current] + list(current.parents):
-        if (parent / ".env").exists():
-            return parent
-    return Path(__file__).resolve().parents[3]
+    # src/bot/main.py belongs to this checkout, even when .env is absent.
+    return Path(__file__).resolve().parents[2]
+
+
+def _parse_owner_id(raw: str | None) -> int | None:
+    value = (raw or "").strip()
+    if not (value.isascii() and value.isdecimal() and len(value) <= 19):
+        return None
+    return int(value) or None
 
 
 def load_settings(root: Path) -> dict:
@@ -69,7 +73,7 @@ async def _main_async() -> None:
 
     token = os.getenv("BOT_TOKEN")
     if not token:
-        raise RuntimeError("BOT_TOKEN not found in .env")
+        raise RuntimeError("Set BOT_TOKEN in the environment or the project .env file")
 
     settings = load_settings(root)
     activities = load_activities(root)
@@ -88,6 +92,7 @@ async def _main_async() -> None:
     app.bot_data["settings"] = settings
     app.bot_data["activities"] = activities
     app.bot_data["db_path"] = db_path
+    app.bot_data["owner_user_id"] = _parse_owner_id(os.getenv("OWNER_USER_ID"))
 
     register_handlers(app)
 

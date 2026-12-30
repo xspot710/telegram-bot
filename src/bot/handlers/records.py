@@ -76,11 +76,23 @@ def _format_ts(ts: int | None, tz: str, fmt: str) -> str:
     return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(ZoneInfo(tz)).strftime(fmt)
 
 
+def _can_sync(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    # Sync covers the entire database, including deletions for other users.
+    owner = context.bot_data.get("owner_user_id")
+    user = update.effective_user
+    chat = update.effective_chat
+    return (
+        type(owner) is int and owner > 0
+        and user is not None and user.id == owner
+        and chat is not None and chat.type == "private" and chat.id == owner
+    )
+
+
 def _render_root_text() -> str:
     return (
         "🗂 資料管理\n\n"
         "你可以先列出某個時間區間內的所有活動與 session 編號，"
-        "再用 session 編號查看詳細內容、修改資料、刪除該筆活動，或和 Firestore 做雙向同步。"
+        "再用 session 編號查看詳情、修改或刪除資料。"
     )
 
 
@@ -393,12 +405,13 @@ async def _show_detail(context: ContextTypes.DEFAULT_TYPE, detail, *, query=None
 
 
 async def cmd_records(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    markup = build_records_root_kb(allow_sync=_can_sync(update, context))
     if update.message:
-        sent = await update.message.reply_text(_render_root_text(), reply_markup=build_records_root_kb())
+        sent = await update.message.reply_text(_render_root_text(), reply_markup=markup)
         set_ui_message(context, UD_RECORDS_UI, sent.chat_id, sent.message_id)
         await safe_delete_user_message(update, context)
     elif update.callback_query and update.callback_query.message:
-        sent = await update.callback_query.message.reply_text(_render_root_text(), reply_markup=build_records_root_kb())
+        sent = await update.callback_query.message.reply_text(_render_root_text(), reply_markup=markup)
         set_ui_message(context, UD_RECORDS_UI, sent.chat_id, sent.message_id)
 
 
@@ -411,18 +424,23 @@ async def show_records_root(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         set_ui_message(context, UD_RECORDS_UI, query.message.chat_id, query.message.message_id)
     context.user_data.pop(UD_RECORDS_STATE, None)
     _set_current_detail(context, None)
-    await query.edit_message_text(_render_root_text(), reply_markup=build_records_root_kb())
+    markup = build_records_root_kb(allow_sync=_can_sync(update, context))
+    await query.edit_message_text(_render_root_text(), reply_markup=markup)
 
 
 async def on_records_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not query:
         return
+    action = (query.data or "").partition(":")[2]
+    # Old inline buttons remain clickable after the configured owner changes.
+    if action == "sync_firestore" and not _can_sync(update, context):
+        await query.answer("無法執行同步。", show_alert=True)
+        return
     await query.answer()
     if query.message:
         set_ui_message(context, UD_RECORDS_UI, query.message.chat_id, query.message.message_id)
 
-    action = (query.data or "").split(":", 1)[1]
     tz = context.bot_data["settings"]["app"]["timezone"]
     fmt = context.bot_data["settings"]["ui"]["time_format"]
     db_path = context.bot_data["db_path"]
@@ -432,7 +450,8 @@ async def on_records_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     if action == "back_root":
         context.user_data.pop(UD_RECORDS_STATE, None)
         _set_current_detail(context, None)
-        await query.edit_message_text(_render_root_text(), reply_markup=build_records_root_kb())
+        markup = build_records_root_kb(allow_sync=_can_sync(update, context))
+        await query.edit_message_text(_render_root_text(), reply_markup=markup)
         return
 
     if action == "today":
@@ -493,12 +512,8 @@ async def on_records_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                 f"套用遠端刪除：{result.pulled_deleted}\n"
                 f"略過：{result.skipped}"
             )
-        except Exception as exc:
-            text = (
-                "❌ Firestore 同步失敗\n\n"
-                f"{type(exc).__name__}: {exc}\n\n"
-                "請確認 .env 內的 FIREBASE_CREDENTIALS / FIREBASE_SERVICE_ACCOUNT_PATH 與 Firestore 權限設定。"
-            )
+        except Exception:
+            text = "❌ Firestore 同步失敗。請檢查伺服器設定與權限。"
         await query.edit_message_text(text, reply_markup=build_records_result_kb())
         return
 
